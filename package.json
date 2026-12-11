@@ -1,0 +1,23 @@
+{
+  "name": "guidemap",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A beautiful turn-by-turn navigation web app with live arrows and smart turn alerts.",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "dev": "node scripts/serve.mjs",
+    "test": "node --test tests/geo.test.mjs tests/route.test.mjs",
+    "qa": "node scripts/functional.mjs",
+    "qa:overlay": "node scripts/overlay-check.mjs"
+  },
+  "keywords": [
+    "navigation",
+    "maps",
+    "leaflet",
+    "osrm",
+    "openstreetmap",
+    "github-pages"
+  ],
+  "license": "MIT"
+}

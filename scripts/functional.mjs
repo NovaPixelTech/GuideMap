@@ -1,0 +1,282 @@
+import { chromium } from "playwright-core";
+
+const URL = process.env.GUIDEMAP_URL || "http://localhost:4173";
+const browser = await chromium.launch({ channel: "msedge", headless: true });
+
+let pass = 0;
+let fail = 0;
+const failures = [];
+
+function check(name, condition, detail = "") {
+  if (condition) {
+    pass += 1;
+    console.log(`  ok  ${name}`);
+  } else {
+    fail += 1;
+    failures.push(`${name}${detail ? ` — ${detail}` : ""}`);
+    console.log(`FAIL  ${name}${detail ? ` — ${detail}` : ""}`);
+  }
+}
+
+async function newPage(options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(m.text());
+  });
+  await page.goto(URL, { waitUntil: "networkidle" });
+  return { context, page, errors };
+}
+
+/* ---------------------------------------------------------
+   Autocomplete + route flow
+   --------------------------------------------------------- */
+console.log("\n# Search, route comparison, mode switching");
+{
+  const { context, page, errors } = await newPage();
+
+  await page.fill("#startInput", "Eiffel Tower");
+  await page.waitForSelector("#startSuggest .suggest-item", { timeout: 20000 });
+  await page.click("#startSuggest .suggest-item");
+  check("start autocomplete fills input", (await page.inputValue("#startInput")).length > 3);
+
+  await page.fill("#endInput", "Louvre Museum");
+  await page.waitForSelector("#endSuggest .suggest-item", { timeout: 20000 });
+  await page.click("#endSuggest .suggest-item");
+  await page.waitForSelector("#startBtn:not([disabled])", { timeout: 45000 });
+
+  const carTime = await page.locator('.mode-card[data-mode="car"] [data-time]').innerText();
+  const walkTime = await page.locator('.mode-card[data-mode="walk"] [data-time]').innerText();
+  check("car route has a duration", /\d/.test(carTime), carTime);
+  check("walk route has a duration", /\d/.test(walkTime), walkTime);
+  check("route panel is visible", await page.locator("#routePanel").isVisible());
+  check("planner is in has-route state", (await page.locator("#planner").getAttribute("class"))?.includes("has-route"));
+
+  await page.click('.mode-card[data-mode="walk"]');
+  check(
+    "walk mode updates summary",
+    (await page.locator("#summaryMode").innerText()).toLowerCase().includes("foot"),
+  );
+  check(
+    "walk mode updates CTA",
+    (await page.locator("#startBtnText").innerText()).toLowerCase().includes("walking"),
+  );
+  check("selected walk card is pressed", (await page.locator('.mode-card[data-mode="walk"]').getAttribute("aria-pressed")) === "true");
+
+  const beforeStart = await page.inputValue("#startInput");
+  const beforeEnd = await page.inputValue("#endInput");
+  await page.click("#swapBtn");
+  await page.waitForTimeout(300);
+  check("swap exchanges fields", (await page.inputValue("#startInput")) === beforeEnd && (await page.inputValue("#endInput")) === beforeStart);
+  await page.waitForSelector("#startBtn:not([disabled])", { timeout: 45000 });
+  check("swap reloads routes", await page.locator("#startBtn").isEnabled());
+
+  await page.click("#clearEndBtn");
+  check("clear empties destination", (await page.inputValue("#endInput")) === "");
+  check("clear hides route panel", await page.locator("#routePanel").isHidden());
+  check("clear disables start", await page.locator("#startBtn").isDisabled());
+  check("clear removes has-route", !(await page.locator("#planner").getAttribute("class"))?.includes("has-route"));
+
+  check("no runtime errors", errors.length === 0, errors.join(" | "));
+  await context.close();
+}
+
+/* ---------------------------------------------------------
+   About modal + keyboard
+   --------------------------------------------------------- */
+console.log("\n# About modal and keyboard");
+{
+  const { context, page, errors } = await newPage();
+  await page.click("#aboutBtn");
+  await page.waitForTimeout(150);
+  check("modal opens", await page.locator("#aboutModal").isVisible());
+  check("focus moves into modal", (await page.evaluate(() => document.activeElement?.id)) === "aboutCloseBtn");
+  await page.keyboard.press("Escape");
+  check("Escape closes modal", await page.locator("#aboutModal").isHidden());
+  check("focus returns to trigger", (await page.evaluate(() => document.activeElement?.id)) === "aboutBtn");
+  await page.click("#aboutBtn");
+  await page.locator(".modal-backdrop").click({ position: { x: 8, y: 8 } });
+  check("backdrop closes modal", await page.locator("#aboutModal").isHidden());
+  check("no runtime errors", errors.length === 0, errors.join(" | "));
+  await context.close();
+}
+
+/* ---------------------------------------------------------
+   Demo navigation, alerts, arrival, sound toggles
+   --------------------------------------------------------- */
+console.log("\n# Demo navigation, 500 m alert, arrival");
+{
+  const { context, page, errors } = await newPage();
+  await page.click("#sampleBtn");
+  await page.waitForSelector("#startBtn:not([disabled])", { timeout: 45000 });
+  await page.click("#demoBtn");
+  await page.waitForSelector("#navScreen:not([hidden])", { timeout: 10000 });
+
+  check("nav screen visible", await page.locator("#navScreen").isVisible());
+  check("body navigating", (await page.locator("body").getAttribute("class"))?.includes("navigating"));
+  check("demo chip visible", await page.locator("#navDemoChip").isVisible());
+  check("planner hidden from a11y", (await page.locator("#navScreen").getAttribute("aria-hidden")) === "false");
+
+  const soundBefore = await page.locator("#soundBtn").getAttribute("aria-pressed");
+  await page.click("#soundBtn");
+  const soundAfter = await page.locator("#soundBtn").getAttribute("aria-pressed");
+  check("sound toggle flips", soundBefore !== soundAfter, `${soundBefore} -> ${soundAfter}`);
+  await page.click("#soundBtn");
+
+  const voiceBefore = await page.locator("#voiceBtn").getAttribute("aria-pressed");
+  await page.click("#voiceBtn");
+  const voiceAfter = await page.locator("#voiceBtn").getAttribute("aria-pressed");
+  check("voice toggle flips", voiceBefore !== voiceAfter, `${voiceBefore} -> ${voiceAfter}`);
+  await page.click("#voiceBtn");
+
+  const rotor = await page.locator("#greenArrowRotor").getAttribute("style");
+  check("green arrow has a rotation", /rotate\(/.test(rotor || ""), rotor || "none");
+
+  await page.waitForSelector("#turnAlert:not([hidden])", { timeout: 45000 });
+  check("alert banner appears", await page.locator("#turnAlert").isVisible());
+  const alertTitle = await page.locator("#alertTitle").innerText();
+  check("alert text has distance", /\d/.test(alertTitle), alertTitle);
+  check("nav screen alert class", (await page.locator("#navScreen").getAttribute("class"))?.includes("is-alert"));
+  check("next dial turns red", (await page.locator("#nextDial").getAttribute("class"))?.includes("tone-red"));
+  check(
+    "alert distance is under 500 m",
+    (() => {
+      const match = alertTitle.match(/(\d+(?:\.\d+)?)\s*(m|km)/i);
+      if (!match) return false;
+      const value = Number(match[1]) * (match[2].toLowerCase() === "km" ? 1000 : 1);
+      return value <= 500;
+    })(),
+    alertTitle,
+  );
+
+  await page.waitForSelector("#arrival:not([hidden])", { timeout: 120000 });
+  check("arrival overlay appears", await page.locator("#arrival").isVisible());
+  check("arrival names destination", (await page.locator("#arrivalDest").innerText()).toLowerCase().includes("louvre"));
+  check("arrival has distance", /\d/.test(await page.locator("#arrivalDist").innerText()));
+
+  await page.click("#arrivalDoneBtn");
+  check("Done closes arrival", await page.locator("#arrival").isHidden());
+  check("Done closes nav", await page.locator("#navScreen").isHidden());
+  check("Done restores planner", await page.locator("#routePanel").isVisible());
+  check("body no longer navigating", !(await page.locator("body").getAttribute("class"))?.includes("navigating"));
+  check("no runtime errors", errors.length === 0, errors.join(" | "));
+  await context.close();
+}
+
+/* ---------------------------------------------------------
+   GPS denied -> demo fallback
+   --------------------------------------------------------- */
+console.log("\n# GPS denied fallback");
+{
+  const { context, page, errors } = await newPage();
+  await context.clearPermissions();
+  await page.click("#sampleBtn");
+  await page.waitForSelector("#startBtn:not([disabled])", { timeout: 45000 });
+  await page.click("#startBtn");
+  await page.waitForSelector("#navScreen:not([hidden])", { timeout: 15000 });
+  check("nav starts without GPS", await page.locator("#navScreen").isVisible());
+  check("fallback uses demo", await page.locator("#navDemoChip").isVisible());
+  const toastText = await page.locator(".toast").last().innerText().catch(() => "");
+  check("fallback explains itself", /demo/i.test(toastText), toastText);
+  await page.click("#navBackBtn");
+  check("End returns to planner", await page.locator("#navScreen").isHidden());
+  check("no runtime errors", errors.length === 0, errors.join(" | "));
+  await context.close();
+}
+
+/* ---------------------------------------------------------
+   Routing failure UI
+   --------------------------------------------------------- */
+console.log("\n# Routing failure UI");
+{
+  const { context, page, errors } = await newPage();
+  await page.route(/routing\.openstreetmap\.de|router\.project-osrm\.org/, (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: "{}" }),
+  );
+  await page.click("#sampleBtn");
+  await page.waitForSelector("#routeStatus.is-error", { timeout: 20000 });
+  await page.waitForTimeout(300);
+  check("failure shows error status", (await page.locator("#routeStatus").getAttribute("class"))?.includes("is-error"));
+  check("failure disables start", await page.locator("#startBtn").isDisabled());
+  check("failure marks cards unavailable", (await page.locator('.mode-card[data-mode="car"] [data-dist]').innerText()).toLowerCase().includes("unavailable"));
+  check("failure shows an error toast", (await page.locator('.toast[data-type="error"]').count()) > 0);
+  check("no runtime errors", errors.length === 0, errors.join(" | "));
+  await context.close();
+}
+
+/* ---------------------------------------------------------
+   Geocoding failure UI
+   --------------------------------------------------------- */
+console.log("\n# Geocoding failure UI");
+{
+  const { context, page, errors } = await newPage();
+  await page.route(/nominatim\.openstreetmap\.org/, (route) => route.fulfill({ status: 500, body: "" }));
+  await page.fill("#endInput", "Somewhere far");
+  await page.waitForTimeout(1500);
+  const text = await page.locator("#endSuggest").innerText().catch(() => "");
+  check("search failure message shown", /unavailable/i.test(text), text.replace(/\s+/g, " "));
+  check("no runtime errors", errors.length === 0, errors.join(" | "));
+  await context.close();
+}
+
+/* ---------------------------------------------------------
+   HUD overlap + visibility at all sizes
+   --------------------------------------------------------- */
+console.log("\n# Layout: key elements inside viewport");
+{
+  const sizes = [
+    [1440, 900],
+    [1280, 720],
+    [390, 844],
+    [360, 740],
+    [844, 390],
+  ];
+  for (const [width, height] of sizes) {
+    const { context, page, errors } = await newPage({ viewport: { width, height } });
+    await page.click("#sampleBtn");
+    await page.waitForSelector("#startBtn:not([disabled])", { timeout: 45000 });
+    const plannerOk = await page.evaluate(() => {
+      const panel = document.querySelector(".planner-inner");
+      const cta = document.querySelector("#startBtn").getBoundingClientRect();
+      const p = panel.getBoundingClientRect();
+      return {
+        noOverflow: panel.scrollWidth <= panel.clientWidth + 1,
+        ctaVisible: cta.top >= p.top - 1 && cta.bottom <= p.bottom + 1,
+        docNoOverflow: document.documentElement.scrollWidth <= window.innerWidth + 1,
+      };
+    });
+    check(`${width}x${height}: no planner overflow`, plannerOk.noOverflow);
+    check(`${width}x${height}: start button visible`, plannerOk.ctaVisible);
+    check(`${width}x${height}: no page overflow`, plannerOk.docNoOverflow);
+
+    await page.click("#demoBtn");
+    await page.waitForSelector("#navScreen:not([hidden])", { timeout: 10000 });
+    await page.waitForTimeout(600);
+    const navOk = await page.evaluate(() => {
+      const dock = document.querySelector("#navDock").getBoundingClientRect();
+      const stats = document.querySelector(".nav-stats").getBoundingClientRect();
+      const top = document.querySelector(".nav-top").getBoundingClientRect();
+      return {
+        dockInView: dock.top >= -1 && dock.bottom <= window.innerHeight + 1,
+        statsInDock: stats.left >= dock.left - 1 && stats.right <= dock.right + 1 && stats.bottom <= dock.bottom + 1,
+        mapVisible: dock.top > top.bottom + 40,
+        dockNoOverflow: document.querySelector("#navDock").scrollWidth <= document.querySelector("#navDock").clientWidth + 1,
+      };
+    });
+    check(`${width}x${height}: dock inside viewport`, navOk.dockInView);
+    check(`${width}x${height}: stats inside dock`, navOk.statsInDock);
+    check(`${width}x${height}: map area remains`, navOk.mapVisible);
+    check(`${width}x${height}: dock content fits`, navOk.dockNoOverflow);
+    check(`${width}x${height}: no runtime errors`, errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+}
+
+await browser.close();
+console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
+if (fail) {
+  console.log(failures.map((f) => ` - ${f}`).join("\n"));
+  process.exitCode = 1;
+}

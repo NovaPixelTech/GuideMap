@@ -1,0 +1,120 @@
+# GuideMap
+
+A polished, zero-build turn-by-turn navigation web app in the spirit of Google Maps and Apple Maps — built for drivers, walkers, and anyone who wants to *see* where they are going.
+
+**Live app:** https://novapixeltech.github.io/GuideMap/
+
+![GuideMap](https://img.shields.io/badge/status-live-31e792) ![License](https://img.shields.io/badge/license-MIT-blue)
+
+---
+
+## Why it feels good
+
+- **Two giant live arrows.** A large green arrow always points where you are heading *right now*. A big yellow arrow points to your *next* maneuver, with a live distance and time countdown.
+- **Smart turn alerts.** Inside 500 m of a turn, the upcoming arrow turns red, the HUD pulses, and a soft beep plays. Voice guidance is one tap away.
+- **Car vs. walking at a glance.** Real distance and duration for both modes before you commit, with time and distance for every leg.
+- **Demo drive.** Press **Demo drive** and the app simulates your trip along the route, so you can experience the whole navigation flow without moving.
+- **Made for the real world.** GPS tracking with automatic follow-cam, heading-up rotation, recenter, arrival summary, and graceful demo fallback when GPS is unavailable.
+- **Beautifully dark.** A custom deep-green design system, CARTO dark basemap, and a layout that adapts from ultrawide desktop to a phone held sideways in a car mount.
+
+## Features
+
+| Area | Details |
+| --- | --- |
+| Search | Address autocomplete via Nominatim, keyboard navigation, swap start/end, sample Paris route |
+| Routing | OSRM car and foot profiles with automatic fallback |
+| Route panel | Car and walking comparison cards, route summary, step-by-step preview |
+| Navigation | Heading-up follow cam, live green heading arrow, yellow next-turn arrow with countdown |
+| Alerts | Red alert under 500 m, WebAudio beeps, optional speech synthesis voice prompts |
+| Controls | Sound and voice toggles persisted locally, recenter, end trip |
+| Arrival | Arrival card with traveled distance and elapsed time |
+| Accessibility | Focus management, keyboard-driven search, ARIA labels and live regions, reduced-motion support |
+| Responsive | Desktop, tablet, portrait phone, and a dedicated short-landscape driving HUD |
+
+## Tech stack
+
+- **Leaflet 1.9** with **CARTO dark** tiles
+- **OSRM** public demo servers for driving and foot routing
+- **Nominatim** for geocoding and autocomplete
+- **Vanilla ES modules** — no framework, no bundler, no build step
+- **WebAudio** + **SpeechSynthesis** for guidance
+
+Everything ships as static files, so it deploys to any static host.
+
+## Run locally
+
+```bash
+npm start
+# → http://localhost:4173
+```
+
+The app is plain HTML/CSS/JS. Any static server works:
+
+```bash
+npx serve .
+# or
+python -m http.server 4173
+```
+
+> Opening `index.html` directly from disk will not work because ES modules require HTTP.
+
+## Tests
+
+Unit tests cover the geometry, route model, maneuver detection, and formatting logic:
+
+```bash
+npm test
+```
+
+Browser QA scripts (optional) exercise the full UI with Playwright:
+
+```bash
+npm i -D playwright-core
+npm run qa          # end-to-end flows, alerts, arrival, failures, layout
+npm run qa:overlay  # suggestions, modal, and arrival card fit at all sizes
+```
+
+The QA scripts launch your installed Microsoft Edge (`channel: "msedge"`). Set `GUIDEMAP_URL` to test a different URL.
+
+## How it works
+
+1. **Search** resolves places to coordinates with Nominatim.
+2. **Routing** asks OSRM for a full driving and foot route, including geometry and step-by-step maneuvers.
+3. **Route model** (`js/api.js`) turns OSRM steps into maneuvers with bearings, distances, and human instructions.
+4. **Navigation** (`js/nav.js`) projects the current position onto the route, computes progress, and drives the HUD:
+   - green arrow bearing = heading along the road ahead
+   - yellow arrow bearing = bearing toward the upcoming maneuver
+   - alert state activates at 500 m
+5. **Map** (`js/mapview.js`) follows the vehicle, keeps heading up, and redraws the route.
+
+GPS comes from `navigator.geolocation`; if permission or signal is unavailable, navigation falls back to a demo simulation automatically.
+
+## Project layout
+
+```
+index.html            App shell and all UI markup
+styles.css            Design system, HUD, responsive layouts
+js/app.js             App controller: search, routes, toasts, modals
+js/nav.js             Navigation engine, arrows, alerts, arrival
+js/api.js             Nominatim + OSRM clients and route modeling
+js/geo.js             Geometry, interpolation, formatting
+js/mapview.js         Leaflet wrapper: tiles, route lines, follow cam
+js/audio.js           Beeps, arrival chime, voice prompts
+assets/favicon.svg    Brand mark
+tests/                Node unit tests
+scripts/              Static server and optional browser QA
+```
+
+## Data & attribution
+
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Tiles by [CARTO](https://carto.com/attributions). Routing by [OSRM](https://project-osrm.org/). Geocoding by [Nominatim](https://nominatim.org/).
+
+The public demo servers are rate-limited and intended for light use. For production traffic, host your own OSRM and Nominatim instances.
+
+## Deploy
+
+Pushing to `main` triggers the GitHub Actions workflow in `.github/workflows/pages.yml`, which publishes the repository root to GitHub Pages.
+
+## License
+
+[MIT](LICENSE)

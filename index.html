@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#050b08" />
+  <meta name="description" content="GuideMap — beautiful turn-by-turn navigation. Compare car and walking routes and follow live arrows with smart turn alerts." />
+  <title>GuideMap — Turn-by-turn, beautifully simple</title>
+
+  <meta property="og:title" content="GuideMap — Turn-by-turn, beautifully simple" />
+  <meta property="og:description" content="Compare car and walking routes and follow live arrows with smart turn alerts." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://novapixeltech.github.io/GuideMap/" />
+
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="map" class="map" aria-hidden="true"></div>
+  <div class="map-scrim" aria-hidden="true"></div>
+  <div class="map-vignette" aria-hidden="true"></div>
+
+  <div id="app">
+    <header class="brandbar">
+      <a class="brand" href="./" aria-label="GuideMap home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" fill="none">
+            <path d="M20 5.5 33.5 20 20 34.5 6.5 20 20 5.5Z" fill="url(#brandFill)" />
+            <path d="M20 11.5 26.5 20 20 28.5 13.5 20 20 11.5Z" fill="#07110b" />
+            <path d="M20 15 23.4 20 20 25 16.6 20 20 15Z" fill="url(#brandFill)" />
+            <defs>
+              <linearGradient id="brandFill" x1="8" y1="6" x2="32" y2="34" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#d9ff7a" />
+                <stop offset="1" stop-color="#31e792" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
+        <span class="brand-name">Guide<span>Map</span></span>
+      </a>
+      <span class="brand-tag">Turn-by-turn, beautifully simple.</span>
+      <div class="brand-actions">
+        <button type="button" class="ghost-chip" id="aboutBtn">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/><path d="M12 10.5v6M12 7.4v.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          How it works
+        </button>
+        <a class="ghost-chip gh" href="https://github.com/NovaPixelTech/GuideMap" target="_blank" rel="noreferrer" aria-label="GuideMap on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49 0-.24-.01-1.04-.01-1.89-2.78.62-3.37-1.2-3.37-1.2-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.35 9.35 0 0 1 5.01 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.6.69.49A10.25 10.25 0 0 0 22 12.25C22 6.58 17.52 2 12 2Z"/></svg>
+          GitHub
+        </a>
+      </div>
+    </header>
+
+    <main class="planner" id="planner">
+      <div class="planner-inner">
+        <div class="panel-glow" aria-hidden="true"></div>
+
+        <section class="hero">
+          <span class="eyebrow"><span class="live-dot"></span> Live turn-by-turn</span>
+          <h1>Where to <span class="grad">next?</span></h1>
+          <p class="hero-sub">Compare driving and walking routes, then follow the arrows. GuideMap handles the turns.</p>
+        </section>
+
+        <form class="search-card" id="searchForm" autocomplete="off" novalidate>
+          <div class="route-rail" aria-hidden="true">
+            <span class="rail-dot rail-start"></span>
+            <span class="rail-line"></span>
+            <span class="rail-dot rail-end"></span>
+          </div>
+
+          <div class="search-fields">
+            <div class="field-wrap" data-field="start">
+              <label for="startInput">From</label>
+              <input id="startInput" name="start" type="text" placeholder="Your starting point" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="startSuggest" />
+              <button type="button" class="field-btn" id="locateBtn" title="Use my current location" aria-label="Use my current location">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="1.2" opacity=".5"/></svg>
+              </button>
+              <div class="suggest" id="startSuggest" role="listbox" aria-label="Starting point suggestions"></div>
+            </div>
+
+            <div class="field-divider"></div>
+
+            <div class="field-wrap" data-field="end">
+              <label for="endInput">To</label>
+              <input id="endInput" name="end" type="text" placeholder="Where are you going?" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="endSuggest" />
+              <button type="button" class="field-btn clear-btn" id="clearEndBtn" title="Clear destination" aria-label="Clear destination" hidden>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              </button>
+              <div class="suggest" id="endSuggest" role="listbox" aria-label="Destination suggestions"></div>
+            </div>
+          </div>
+
+          <button type="button" class="swap-btn" id="swapBtn" title="Swap start and destination" aria-label="Swap start and destination">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8.5h13M14 5l3.5 3.5L14 12M20 15.5H7M10 12l-3.5 3.5L10 19" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </form>
+
+        <div class="quick-row">
+          <button type="button" class="chip" id="sampleBtn">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.2 13.8 9l5.8 1.8-5.8 1.8L12 18.4l-1.8-5.8L4.4 10.8 10.2 9 12 3.2Z" fill="currentColor"/></svg>
+            Try a sample route
+          </button>
+          <span class="quick-note">No sign-up · No API key</span>
+        </div>
+
+        <section class="route-panel" id="routePanel" hidden aria-live="polite">
+          <div class="route-head">
+            <span class="route-kicker">Route options</span>
+            <span class="route-status" id="routeStatus">Ready</span>
+          </div>
+
+          <div class="mode-grid" id="modeGrid">
+            <button type="button" class="mode-card" data-mode="car" aria-pressed="false">
+              <span class="mode-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M4.5 15.5V18a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h9v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-2.5M4.5 15.5l1.2-4.7A2 2 0 0 1 7.6 9.3h8.8a2 2 0 0 1 1.9 1.5l1.2 4.7M4.5 15.5h15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7.6" cy="14" r=".9" fill="currentColor"/><circle cx="16.4" cy="14" r=".9" fill="currentColor"/></svg>
+              </span>
+              <span class="mode-copy">
+                <span class="mode-name">By car</span>
+                <span class="mode-time" data-time>—</span>
+                <span class="mode-dist" data-dist>—</span>
+              </span>
+              <span class="mode-badge" data-badge>Fastest</span>
+              <span class="mode-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m6 12.5 4 4 8-9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            </button>
+
+            <button type="button" class="mode-card" data-mode="walk" aria-pressed="false">
+              <span class="mode-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><circle cx="13.2" cy="4.6" r="2" stroke="currentColor" stroke-width="1.6"/><path d="m12.6 9-2.4 3.3-2.4 1.3M12.6 9l3 2.2 2.7.5M12.6 9l-1.2 4.2 2.4 2.4L12 20.5M13.8 13.2l3.1 2.1 1.4 4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="mode-copy">
+                <span class="mode-name">On foot</span>
+                <span class="mode-time" data-time>—</span>
+                <span class="mode-dist" data-dist>—</span>
+              </span>
+              <span class="mode-badge" data-badge>Eco</span>
+              <span class="mode-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m6 12.5 4 4 8-9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            </button>
+          </div>
+
+          <div class="route-summary" id="routeSummary">
+            <div class="summary-mode">
+              <span class="summary-kicker">Best route</span>
+              <strong id="summaryMode">By car</strong>
+            </div>
+            <div class="summary-numbers">
+              <strong id="summaryTime">—</strong>
+              <span id="summaryDist">—</span>
+              <span class="summary-sep" aria-hidden="true"></span>
+              <span id="summaryEta">—</span>
+            </div>
+          </div>
+
+          <div class="cta-stack">
+            <button type="button" class="btn-primary" id="startBtn" disabled>
+              <span class="btn-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M5 12h13M13 6.5 18.5 12 13 17.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span id="startBtnText">Start navigation</span>
+            </button>
+            <button type="button" class="btn-secondary" id="demoBtn" disabled>
+              <span class="btn-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.7v12.6c0 .8.9 1.3 1.6.9l9.6-6.3a1 1 0 0 0 0-1.7L9.6 4.8c-.7-.4-1.6.1-1.6.9Z"/></svg>
+              </span>
+              Preview demo
+            </button>
+          </div>
+
+          <p class="route-note">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v5M12 16.5v.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.3" opacity=".65"/></svg>
+            The upcoming arrow turns red and beeps within 500 m of a turn.
+          </p>
+        </section>
+
+        <div class="planner-foot">
+          <span>Maps © OpenStreetMap · CARTO</span>
+          <span>Routing by OSRM</span>
+        </div>
+      </div>
+    </main>
+
+    <div class="map-hint" id="mapHint">
+      <span class="hint-pulse" aria-hidden="true"></span>
+      Search two places to see your route
+    </div>
+
+    <div class="map-tools" id="mapTools">
+      <button type="button" id="zoomInBtn" title="Zoom in" aria-label="Zoom in">+</button>
+      <button type="button" id="zoomOutBtn" title="Zoom out" aria-label="Zoom out">−</button>
+      <button type="button" id="locateMapBtn" title="Go to my location" aria-label="Go to my location">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3.1" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="7.2" stroke="currentColor" stroke-width="1.3" opacity=".55"/><path d="M12 2.2v2.4M12 19.4v2.4M2.2 12h2.4M19.4 12h2.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <div class="toast-host" id="toastHost" role="status" aria-live="polite"></div>
+  </div>
+
+  <!-- Navigation screen -->
+  <section class="nav-screen" id="navScreen" aria-hidden="true" hidden>
+    <div class="nav-top">
+      <button type="button" class="nav-back" id="navBackBtn">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 12H6M11 6l-6 6 6 6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        End
+      </button>
+
+      <div class="nav-brand">
+        <span class="nav-brand-dot" aria-hidden="true"></span>
+        <span class="nav-brand-name">GuideMap</span>
+        <span class="nav-mode-chip" id="navModeChip">DRIVING</span>
+        <span class="nav-demo-chip" id="navDemoChip" hidden>DEMO</span>
+      </div>
+
+      <div class="nav-top-actions">
+        <div class="compass-chip" title="Current heading">
+          <svg id="compassNeedle" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 4 3.2 8.2L12 20l-3.2-7.8L12 4Z" fill="currentColor" opacity=".9"/></svg>
+          <span id="compassText">N</span>
+        </div>
+        <button type="button" class="icon-btn" id="soundBtn" title="Turn sound alerts on or off" aria-label="Turn sound alerts on or off" aria-pressed="true">
+          <svg class="ico-on" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.6V5.4L7.4 9.5H4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.3 8.6a4.6 4.6 0 0 1 0 6.8M17.8 6.2a8.2 8.2 0 0 1 0 11.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <svg class="ico-off" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.6V5.4L7.4 9.5H4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m16 9 5 5M21 9l-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="voiceBtn" title="Voice announcements" aria-label="Voice announcements" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M5.8 11.3a6.2 6.2 0 0 0 12.4 0M12 17.5v3M9 20.5h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="turn-alert" id="turnAlert" role="status" aria-live="polite" hidden>
+      <span class="alert-bell" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M18 9.5a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6ZM10 19a2.2 2.2 0 0 0 4 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <div class="alert-copy">
+        <strong id="alertTitle">Turn right in 480 m</strong>
+        <span id="alertSub">Get ready to turn</span>
+      </div>
+      <span class="alert-wave" aria-hidden="true"></span>
+    </div>
+
+    <div class="recenter-wrap" id="recenterWrap" hidden>
+      <button type="button" class="recenter-btn" id="recenterBtn">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.2" opacity=".5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        Re-center
+      </button>
+    </div>
+
+    <div class="nav-dock" id="navDock">
+      <div class="nav-now">
+        <div class="arrow-dial dial-now tone-green" id="nowDial">
+          <span class="dial-ticks" aria-hidden="true"></span>
+          <span class="dial-glow" aria-hidden="true"></span>
+          <div class="arrow-rotor" id="greenArrowRotor">
+            <svg class="nav-arrow" viewBox="0 0 200 244" aria-hidden="true">
+              <defs>
+                <linearGradient id="greenArrowGrad" x1="100" y1="8" x2="100" y2="236" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" style="stop-color:var(--arrow-hi)" />
+                  <stop offset=".55" style="stop-color:var(--arrow-mid)" />
+                  <stop offset="1" style="stop-color:var(--arrow-lo)" />
+                </linearGradient>
+              </defs>
+              <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="url(#greenArrowGrad)" stroke="var(--arrow-stroke)" stroke-width="2.5" stroke-linejoin="round" />
+              <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="9" stroke-linejoin="round" opacity=".25" />
+              <path d="M100 30 166 110h-36v82c-9 7-20 12-30 15V110H34L100 30Z" fill="rgba(255,255,255,.13)" />
+              <path d="M139 116h48L100 8v22l66 86Z" fill="rgba(0,0,0,.12)" />
+            </svg>
+          </div>
+          <span class="dial-cap">NOW</span>
+        </div>
+        <div class="nav-now-meta">
+          <span class="nav-kicker">Current direction</span>
+          <strong class="now-road" id="currentRoad">Continue</strong>
+          <span class="now-heading" id="headingText">Heading north</span>
+        </div>
+      </div>
+
+      <div class="nav-divider" aria-hidden="true"></div>
+
+      <div class="nav-next" id="nextBlock">
+        <div class="arrow-dial dial-next tone-yellow" id="nextDial">
+          <span class="dial-ticks" aria-hidden="true"></span>
+          <span class="dial-glow" aria-hidden="true"></span>
+          <div class="arrow-rotor" id="turnArrowRotor">
+            <svg class="nav-arrow" viewBox="0 0 200 244" aria-hidden="true">
+              <defs>
+                <linearGradient id="turnArrowGrad" x1="100" y1="8" x2="100" y2="236" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" style="stop-color:var(--arrow-hi)" />
+                  <stop offset=".55" style="stop-color:var(--arrow-mid)" />
+                  <stop offset="1" style="stop-color:var(--arrow-lo)" />
+                </linearGradient>
+              </defs>
+              <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="url(#turnArrowGrad)" stroke="var(--arrow-stroke)" stroke-width="2.5" stroke-linejoin="round" />
+              <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="9" stroke-linejoin="round" opacity=".25" />
+              <path d="M100 30 166 110h-36v82c-9 7-20 12-30 15V110H34L100 30Z" fill="rgba(255,255,255,.13)" />
+              <path d="M139 116h48L100 8v22l66 86Z" fill="rgba(0,0,0,.12)" />
+            </svg>
+          </div>
+          <span class="dial-cap" id="turnCap">NEXT</span>
+        </div>
+
+        <div class="nav-next-meta">
+          <div class="next-top">
+            <span class="nav-kicker" id="turnKicker">Next turn</span>
+            <span class="next-time" id="turnTime">—</span>
+          </div>
+          <h2 class="turn-title" id="turnTitle">Finding your route</h2>
+          <p class="turn-road" id="turnRoad">Turn instructions will appear here</p>
+          <div class="next-distance">
+            <strong id="turnDistance">—</strong>
+            <span id="turnDistanceUnit">m</span>
+          </div>
+          <div class="approach" aria-hidden="true"><span id="approachFill"></span></div>
+        </div>
+      </div>
+
+      <div class="nav-divider nav-divider-2" aria-hidden="true"></div>
+
+      <div class="nav-stats">
+        <div class="stat">
+          <span class="stat-label">Remaining</span>
+          <strong class="stat-value" id="remainDistance">—</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Time left</span>
+          <strong class="stat-value" id="remainTime">—</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Arrive</span>
+          <strong class="stat-value" id="etaTime">—</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Speed</span>
+          <strong class="stat-value" id="speedValue">—</strong>
+        </div>
+        <div class="stat-tripbar" aria-hidden="true"><span id="tripFill"></span></div>
+        <div class="nav-stats-foot">
+          <span class="trip-label" id="tripLabel">0% complete</span>
+          <button type="button" class="end-btn" id="endBtn">End navigation</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="arrival" id="arrival" hidden>
+    <div class="arrival-card" role="dialog" aria-modal="true" aria-labelledby="arrivalTitle">
+      <span class="arrival-glow" aria-hidden="true"></span>
+      <div class="arrival-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="m5.5 12.5 4.2 4.2 8.8-9.4" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <span class="arrival-kicker">Journey complete</span>
+      <h2 id="arrivalTitle">You've arrived.</h2>
+      <p class="arrival-dest" id="arrivalDest">—</p>
+      <div class="arrival-stats">
+        <div><span>Distance</span><strong id="arrivalDist">—</strong></div>
+        <div><span>Travel time</span><strong id="arrivalTime">—</strong></div>
+      </div>
+      <button type="button" class="btn-primary" id="arrivalDoneBtn">Done</button>
+    </div>
+  </div>
+
+  <div class="modal" id="aboutModal" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+      <button type="button" class="modal-close" id="aboutCloseBtn" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <span class="modal-kicker">How GuideMap works</span>
+      <h2 id="aboutTitle">Follow the arrows.<br /><span class="grad">Never miss a turn.</span></h2>
+      <div class="how-grid">
+        <div class="how-item">
+          <span class="how-icon tone-green" aria-hidden="true">
+            <svg viewBox="0 0 200 244"><path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="var(--arrow-mid)" /></svg>
+          </span>
+          <div><strong>Green = go</strong><p>The big green arrow always points where you should be heading right now.</p></div>
+        </div>
+        <div class="how-item">
+          <span class="how-icon tone-yellow" aria-hidden="true">
+            <svg viewBox="0 0 200 244"><path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="var(--arrow-mid)" /></svg>
+          </span>
+          <div><strong>Yellow = next</strong><p>The smaller arrow previews your next maneuver, with live distance and time.</p></div>
+        </div>
+        <div class="how-item">
+          <span class="how-icon tone-red" aria-hidden="true">
+            <svg viewBox="0 0 200 244"><path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="var(--arrow-mid)" /></svg>
+          </span>
+          <div><strong>Red = turn now</strong><p>Inside 500 m the arrow turns red, pulses and beeps so you can't miss it.</p></div>
+        </div>
+      </div>
+      <p class="about-foot">Routes by OSRM, maps by OpenStreetMap &amp; CARTO. Works on your phone with live GPS, or try the built-in demo drive from anywhere.</p>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
