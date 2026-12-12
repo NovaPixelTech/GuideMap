@@ -11,6 +11,8 @@ export class RoadView {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas?.getContext("2d") || null;
+    // The position puck should sit just above the stats HUD, not underneath it.
+    this.hud = canvas?.closest(".nav-lane")?.querySelector(".lane-hud") || null;
     this.w = 0;
     this.h = 0;
     this.dpr = 1;
@@ -67,6 +69,7 @@ export class RoadView {
     this.heading = heading;
     this.next = next;
     this.mode = mode;
+    if (this.canvas) this.canvas.dataset.mode = mode;
   }
 
   start() {
@@ -125,9 +128,11 @@ export class RoadView {
 
     this._drawSky(ctx, w, h, horizon, cx);
 
+    const vehicleY = this._vehicleY(h);
+
     const route = this.route;
     if (!route?.path?.coords?.length) {
-      this._drawVehicle(ctx, cx, h * 0.87);
+      this._drawVehicle(ctx, cx, vehicleY);
       return;
     }
 
@@ -168,7 +173,7 @@ export class RoadView {
       if (q.depth > 3) pts.push({ ...q, along: d });
     }
     if (pts.length < 2) {
-      this._drawVehicle(ctx, cx, h * 0.87);
+      this._drawVehicle(ctx, cx, vehicleY);
       return;
     }
 
@@ -218,8 +223,20 @@ export class RoadView {
       }
     }
 
-    this._drawVehicle(ctx, cx, h * 0.875);
     this._drawVignette(ctx, w, h, cx, horizon);
+    this._drawVehicle(ctx, cx, vehicleY);
+  }
+
+  /**
+   * Vertical position of the position puck: the bottom of the route line, but
+   * lifted clear of the stats HUD so the car/walker icon is always visible.
+   */
+  _vehicleY(h) {
+    const fallback = h * 0.87;
+    const hudTop = this.hud?.offsetTop ?? 0;
+    if (!hudTop) return fallback;
+    const clearance = Math.max(34, h * 0.07);
+    return Math.min(fallback, hudTop - clearance);
   }
 
   _drawSky(ctx, w, h, horizon, cx) {
@@ -362,25 +379,120 @@ export class RoadView {
   }
 
   _drawVehicle(ctx, x, y) {
+    const scale = clamp(this.w / 520, 0.8, 1.2);
+    const walking = this.mode === "walk";
+    const radius = 22 * scale;
+
     ctx.save();
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, 44);
-    glow.addColorStop(0, "rgba(110, 255, 175, 0.5)");
-    glow.addColorStop(0.55, "rgba(70, 255, 155, 0.16)");
+
+    // Soft ground glow under the position puck.
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, radius * 2.6);
+    glow.addColorStop(0, "rgba(110, 255, 175, 0.42)");
+    glow.addColorStop(0.5, "rgba(70, 255, 155, 0.14)");
     glow.addColorStop(1, "rgba(70, 255, 155, 0)");
     ctx.fillStyle = glow;
-    ctx.fillRect(x - 48, y - 48, 96, 96);
+    ctx.fillRect(x - radius * 2.6, y - radius * 2.6, radius * 5.2, radius * 5.2);
 
+    // Dark position puck with a bright rim.
+    const puck = ctx.createRadialGradient(x, y - radius * 0.4, 0, x, y, radius);
+    puck.addColorStop(0, "rgba(18, 43, 29, 0.96)");
+    puck.addColorStop(1, "rgba(4, 12, 8, 0.94)");
+    ctx.fillStyle = puck;
     ctx.beginPath();
-    ctx.moveTo(x, y - 17);
-    ctx.lineTo(x + 13, y + 9);
-    ctx.lineTo(x, y + 3);
-    ctx.lineTo(x - 13, y + 9);
-    ctx.closePath();
-    ctx.fillStyle = "#eafff2";
-    ctx.shadowBlur = 16;
-    ctx.shadowColor = "rgba(100, 255, 170, 0.9)";
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = walking
+      ? "rgba(120, 255, 190, 0.7)"
+      : "rgba(140, 255, 195, 0.82)";
+    ctx.lineWidth = 1.6 * scale;
+    ctx.stroke();
+
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.shadowColor = "rgba(100, 255, 170, 0.75)";
+    ctx.shadowBlur = 10 * scale;
+
+    if (walking) this._drawWalkerIcon(ctx);
+    else this._drawCarIcon(ctx);
+
     ctx.restore();
+  }
+
+  /** Top-down car, nose pointing along the route (up). */
+  _drawCarIcon(ctx) {
+    // Tyres.
+    ctx.fillStyle = "rgba(4, 12, 8, 0.9)";
+    for (const [wx, wy] of [[-9.5, -8], [6.5, -8], [-9.5, 3.5], [6.5, 3.5]]) {
+      this._roundedRect(ctx, wx, wy, 3.6, 6, 1.6);
+      ctx.fill();
+    }
+
+    // Body.
+    const body = ctx.createLinearGradient(0, -14, 0, 14);
+    body.addColorStop(0, "#ffffff");
+    body.addColorStop(0.55, "#d9ffe9");
+    body.addColorStop(1, "#9df3c7");
+    ctx.fillStyle = body;
+    this._roundedRect(ctx, -8, -14, 16, 28, 6.5);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+
+    // Glass.
+    ctx.fillStyle = "rgba(8, 44, 28, 0.9)";
+    this._roundedRect(ctx, -6, -9.5, 12, 6, 2.4);
+    ctx.fill();
+    this._roundedRect(ctx, -6, 5, 12, 4.6, 2);
+    ctx.fill();
+
+    // Roof panel.
+    ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
+    this._roundedRect(ctx, -5.4, -2.6, 10.8, 6, 2.2);
+    ctx.fill();
+
+    // Tail lights.
+    ctx.fillStyle = "#ff5d66";
+    this._roundedRect(ctx, -7.2, 10.4, 3.6, 1.8, 0.9);
+    ctx.fill();
+    this._roundedRect(ctx, 3.6, 10.4, 3.6, 1.8, 0.9);
+    ctx.fill();
+  }
+
+  /** Walking figure for foot routes. */
+  _drawWalkerIcon(ctx) {
+    ctx.strokeStyle = "#eafff2";
+    ctx.fillStyle = "#eafff2";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Head.
+    ctx.beginPath();
+    ctx.arc(0, -10.5, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Torso.
+    ctx.beginPath();
+    ctx.moveTo(-0.5, -6);
+    ctx.lineTo(0, 2.5);
+    ctx.stroke();
+
+    // Arms.
+    ctx.beginPath();
+    ctx.moveTo(-6.5, -2.5);
+    ctx.lineTo(-0.5, -4.5);
+    ctx.lineTo(5.5, -1);
+    ctx.stroke();
+
+    // Striding legs.
+    ctx.beginPath();
+    ctx.moveTo(0, 2.5);
+    ctx.lineTo(-5, 11.5);
+    ctx.moveTo(0, 2.5);
+    ctx.lineTo(5.5, 9.5);
+    ctx.lineTo(7, 13);
+    ctx.stroke();
   }
 
   _drawVignette(ctx, w, h, cx, horizon) {

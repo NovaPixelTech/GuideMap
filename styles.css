@@ -674,6 +674,27 @@ body.navigating .map-vignette {
   height: 17px;
 }
 
+.field-wrap input.has-current {
+  color: #b6f7cf;
+  font-weight: 600;
+}
+
+.field-btn.is-locating {
+  color: var(--green);
+  animation: locatePulse 1.2s ease-in-out infinite;
+}
+
+.field-btn.is-nudge {
+  color: #ffd76a;
+  background: rgba(255, 210, 63, 0.12);
+  animation: locatePulse 1.8s ease-in-out infinite;
+}
+
+@keyframes locatePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(86, 243, 154, 0); }
+  50% { box-shadow: 0 0 0 4px rgba(86, 243, 154, 0.16); }
+}
+
 .clear-btn {
   margin-top: 4px;
 }
@@ -748,9 +769,9 @@ body.navigating .map-vignette {
 .suggest-item {
   display: flex;
   align-items: flex-start;
-  gap: 11px;
+  gap: 12px;
   width: 100%;
-  padding: 11px 14px;
+  padding: 14px 16px;
   text-align: left;
   border-bottom: 1px solid rgba(255, 255, 255, 0.045);
   transition: background 0.15s ease;
@@ -769,17 +790,17 @@ body.navigating .map-vignette {
   flex: none;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   margin-top: 1px;
-  border-radius: 9px;
+  border-radius: 10px;
   background: rgba(211, 255, 110, 0.08);
   color: var(--lime);
 }
 
 .suggest-pin svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 .suggest-text {
@@ -788,7 +809,7 @@ body.navigating .map-vignette {
 
 .suggest-name {
   display: block;
-  font-size: 13px;
+  font-size: 15.5px;
   font-weight: 600;
   line-height: 1.35;
   white-space: nowrap;
@@ -798,19 +819,19 @@ body.navigating .map-vignette {
 
 .suggest-detail {
   display: block;
-  margin-top: 2px;
-  color: var(--dim);
-  font-size: 11px;
-  line-height: 1.35;
+  margin-top: 3px;
+  color: #a9c0b2;
+  font-size: 12.5px;
+  line-height: 1.4;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .suggest-state {
-  padding: 15px 16px;
+  padding: 18px 16px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -2716,7 +2737,7 @@ body.navigating .toast-host {
     right: -8px;
     top: auto;
     bottom: calc(100% + 6px);
-    max-height: min(330px, 46dvh);
+    max-height: min(360px, 52dvh);
   }
 
   .quick-row {
@@ -3114,7 +3135,7 @@ body.navigating .toast-host {
   .suggest {
     top: calc(100% + 4px);
     bottom: auto;
-    max-height: min(210px, 42dvh);
+    max-height: min(280px, max(140px, calc(100dvh - 210px)));
   }
 
   .route-note {

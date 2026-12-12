@@ -21,10 +21,10 @@ A polished, zero-build turn-by-turn navigation web app in the spirit of Google M
 
 | Area | Details |
 | --- | --- |
-| Search | Address autocomplete via Nominatim, keyboard navigation, swap start/end, sample Paris route |
+| Search | Starts from your current location by default, large-print address suggestions via Nominatim, keyboard navigation, swap start/end, sample Paris route |
 | Routing | OSRM car and foot profiles with automatic fallback |
 | Route panel | Car and walking comparison cards, route summary, step-by-step preview |
-| Navigation | Three-zone cockpit: heading-up route ribbon (left), live green direction arrow (top-right, 2/3), orange next-turn arrow (bottom-right, 1/3) |
+| Navigation | Three-zone cockpit: heading-up route ribbon with a car or walker position icon (left), live green direction arrow (top-right, 2/3), orange next-turn arrow (bottom-right, 1/3) |
 | Alerts | Red next-turn arrow under 500 m, progressive WebAudio beeps, optional speech synthesis voice prompts |
 | Controls | Sound and voice toggles persisted locally, recenter, end trip |
 | Arrival | Arrival card with traveled distance and elapsed time |
@@ -78,7 +78,7 @@ The QA scripts launch your installed Microsoft Edge (`channel: "msedge"`). Set `
 
 ## How it works
 
-1. **Search** resolves places to coordinates with Nominatim.
+1. **Search** starts from your current location automatically, then resolves a destination to coordinates with Nominatim. Click the From field any time to pick a different start.
 2. **Routing** asks OSRM for a full driving and foot route, including geometry and step-by-step maneuvers.
 3. **Route model** (`js/api.js`) turns OSRM steps into maneuvers with bearings, distances, and human instructions.
 4. **Navigation** (`js/nav.js`) projects the current position onto the route, computes progress, and drives the cockpit:

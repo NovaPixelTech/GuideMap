@@ -84,6 +84,79 @@ console.log("\n# Search, route comparison, mode switching");
 }
 
 /* ---------------------------------------------------------
+   Current-location default + readable suggestions
+   --------------------------------------------------------- */
+console.log("\n# Current-location default and suggestion readability");
+{
+  const { context, page, errors } = await newPage({
+    permissions: ["geolocation"],
+    geolocation: { latitude: 48.8584, longitude: 2.2945 },
+  });
+
+  await page.waitForFunction(
+    () => document.querySelector("#startInput")?.value === "My location",
+    { timeout: 20000 }
+  );
+  check("start defaults to current location", (await page.inputValue("#startInput")) === "My location");
+  check(
+    "current location is marked in the field",
+    (await page.locator("#startInput").getAttribute("class"))?.includes("has-current")
+  );
+
+  await page.fill("#endInput", "Louvre Museum");
+  await page.waitForSelector("#endSuggest .suggest-item", { timeout: 20000 });
+  const nameSize = await page.$eval(
+    "#endSuggest .suggest-name",
+    (el) => parseFloat(getComputedStyle(el).fontSize)
+  );
+  const detailSize = await page.$eval(
+    "#endSuggest .suggest-detail",
+    (el) => parseFloat(getComputedStyle(el).fontSize)
+  );
+  check("suggestion names are easier to read", nameSize >= 15, `${nameSize}px`);
+  check("suggestion details are easier to read", detailSize >= 12, `${detailSize}px`);
+
+  await page.fill("#startInput", "Eiffel Tower");
+  await page.waitForSelector("#startSuggest .suggest-item", { timeout: 20000 });
+  await page.click("#startSuggest .suggest-item");
+  check("start can be overridden by search", (await page.inputValue("#startInput")).includes("Eiffel"));
+  check(
+    "override clears the current-location marker",
+    !(await page.locator("#startInput").getAttribute("class"))?.includes("has-current")
+  );
+
+  check("no runtime errors", errors.length === 0, errors.join(" | "));
+  await context.close();
+}
+
+/* ---------------------------------------------------------
+   Position icon matches car vs. walking route
+   --------------------------------------------------------- */
+console.log("\n# Route-line position icon matches the mode");
+{
+  const { context, page, errors } = await newPage();
+  await page.click("#sampleBtn");
+  await page.waitForSelector("#startBtn:not([disabled])", { timeout: 45000 });
+
+  await page.click('.mode-card[data-mode="walk"]');
+  await page.click("#demoBtn");
+  await page.waitForSelector("#navScreen:not([hidden])", { timeout: 10000 });
+  check("walking route draws the walker", (await page.locator("#roadCanvas").getAttribute("data-mode")) === "walk");
+  await page.click("#navBackBtn");
+  await page.waitForSelector("#navScreen", { state: "hidden", timeout: 10000 });
+
+  await page.click('.mode-card[data-mode="car"]');
+  await page.click("#demoBtn");
+  await page.waitForSelector("#navScreen:not([hidden])", { timeout: 10000 });
+  check("driving route draws the car", (await page.locator("#roadCanvas").getAttribute("data-mode")) === "car");
+  await page.click("#navBackBtn");
+  await page.waitForSelector("#navScreen", { state: "hidden", timeout: 10000 });
+
+  check("no runtime errors", errors.length === 0, errors.join(" | "));
+  await context.close();
+}
+
+/* ---------------------------------------------------------
    About modal + keyboard
    --------------------------------------------------------- */
 console.log("\n# About modal and keyboard");

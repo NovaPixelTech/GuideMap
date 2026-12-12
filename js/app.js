@@ -116,6 +116,8 @@ const state = {
   routeController: null,
   selected: null,
   lastFocused: null,
+  startIsCurrent: false,
+  startTouched: false,
 };
 
 const mapView = new MapView($("map"));
@@ -260,6 +262,39 @@ function placeFromFix(fix) {
     name: "My location",
     detail: "Your current position",
   };
+}
+
+/**
+ * Default the trip to "My location" as early as possible, without ever
+ * fighting the user: if they start typing or pick a place while we wait
+ * for the GPS fix, their choice wins.
+ */
+async function prefillCurrentLocation() {
+  if (state.start || els.startInput.value.trim()) return;
+  const before = els.startInput.value;
+  state.startLocating = true;
+  els.startInput.placeholder = "Finding your location…";
+  els.locateBtn.classList.add("is-locating");
+
+  try {
+    const fix = await getCurrentPosition({ timeout: 12000 });
+    if (state.start || state.startTouched || els.startInput.value.trim() !== before.trim()) return;
+    const place = placeFromFix(fix);
+    state.start = place;
+    state.startIsCurrent = true;
+    els.startInput.value = place.label;
+    els.startInput.classList.add("has-current");
+    mapView.goTo(fix, 15);
+    updateMapHint();
+    if (state.end) void loadRoutes();
+  } catch {
+    if (state.start || state.startTouched) return;
+    els.locateBtn.classList.add("is-nudge");
+  } finally {
+    state.startLocating = false;
+    els.startInput.placeholder = "Your starting point";
+    els.locateBtn.classList.remove("is-locating");
+  }
 }
 
 /* =========================================================
@@ -432,7 +467,19 @@ const endSearch = setupAutocomplete({
   onEdit: (value) => handleEdit("end", value),
 });
 
+// While the field reads "My location", focusing it selects the text so
+// typing instantly replaces it with a custom starting point.
+els.startInput.addEventListener("focus", () => {
+  if (state.startIsCurrent) requestAnimationFrame(() => els.startInput.select());
+});
+
 function handleEdit(key, value) {
+  if (key === "start") {
+    state.startTouched = true;
+    state.startIsCurrent = false;
+    els.startInput.classList.remove("has-current");
+    els.locateBtn.classList.remove("is-nudge");
+  }
   const current = state[key];
   if (current && value.trim() !== current.label) {
     state[key] = null;
@@ -445,6 +492,12 @@ function selectPlace(key, place) {
   state[key] = place;
   const input = key === "start" ? els.startInput : els.endInput;
   input.value = place.label;
+  if (key === "start") {
+    state.startTouched = true;
+    state.startIsCurrent = place.label === "My location";
+    input.classList.toggle("has-current", state.startIsCurrent);
+    els.locateBtn.classList.remove("is-nudge");
+  }
   if (key === "end") updateClearButton();
   mapView.flyToPlace(place, 13.75);
 
@@ -615,6 +668,9 @@ els.searchForm.addEventListener("submit", (event) => {
 els.swapBtn.addEventListener("click", () => {
   if (!state.start && !state.end) return;
   [state.start, state.end] = [state.end, state.start];
+  state.startTouched = true;
+  state.startIsCurrent = false;
+  els.startInput.classList.remove("has-current");
   [els.startInput.value, els.endInput.value] = [els.endInput.value, els.startInput.value];
   updateClearButton();
   startSearch.close();
@@ -646,7 +702,11 @@ els.locateBtn.addEventListener("click", async () => {
     const fix = await getCurrentPosition();
     const place = placeFromFix(fix);
     state.start = place;
+    state.startTouched = true;
+    state.startIsCurrent = true;
     els.startInput.value = place.label;
+    els.startInput.classList.add("has-current");
+    els.locateBtn.classList.remove("is-nudge");
     startSearch.close();
     mapView.goTo(fix, 15);
     if (state.end) {
@@ -666,6 +726,9 @@ els.sampleBtn.addEventListener("click", () => {
   state.start = { ...SAMPLE.start };
   state.end = { ...SAMPLE.end };
   state.mode = "car";
+  state.startTouched = true;
+  state.startIsCurrent = false;
+  els.startInput.classList.remove("has-current");
   els.startInput.value = SAMPLE.start.label;
   els.endInput.value = SAMPLE.end.label;
   updateClearButton();
@@ -828,9 +891,13 @@ updateMapHint();
 startSearch.clear();
 endSearch.clear();
 
+// Starting point defaults to wherever the user is right now. They can still
+// click the From field to search for a different start at any time.
+void prefillCurrentLocation();
+
 // A subtle first-run nudge, without getting in the way.
 window.setTimeout(() => {
-  if (!state.start && !state.end) {
-    toast("Tip: try the sample route, or preview the demo drive.", "info", 5200);
+  if (!state.start && !state.end && !state.startLocating) {
+    toast("Tap the crosshair to start from your location, or try the sample route.", "info", 5200);
   }
-}, 1400);
+}, 1600);
