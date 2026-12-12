@@ -10,8 +10,8 @@ A polished, zero-build turn-by-turn navigation web app in the spirit of Google M
 
 ## Why it feels good
 
-- **Two giant live arrows.** A large green arrow always points where you are heading *right now*. A big yellow arrow points to your *next* maneuver, with a live distance and time countdown.
-- **Smart turn alerts.** Inside 500 m of a turn, the upcoming arrow turns red, the HUD pulses, and a soft beep plays. Voice guidance is one tap away.
+- **A cockpit built for the road.** The navigation screen is split into three optical zones: a driver's-eye route ribbon on the left that is always heading-up, a giant green arrow top-right showing where the road goes right now, and an orange next-turn arrow bottom-right showing your upcoming maneuver.
+- **Smart turn alerts.** Inside 500 m of a turn, the upcoming arrow turns red, the panel pulses, and beeps play at increasingly dense intervals as the turn approaches. Voice guidance is one tap away.
 - **Car vs. walking at a glance.** Real distance and duration for both modes before you commit, with time and distance for every leg.
 - **Demo drive.** Press **Demo drive** and the app simulates your trip along the route, so you can experience the whole navigation flow without moving.
 - **Made for the real world.** GPS tracking with automatic follow-cam, heading-up rotation, recenter, arrival summary, and graceful demo fallback when GPS is unavailable.
@@ -24,8 +24,8 @@ A polished, zero-build turn-by-turn navigation web app in the spirit of Google M
 | Search | Address autocomplete via Nominatim, keyboard navigation, swap start/end, sample Paris route |
 | Routing | OSRM car and foot profiles with automatic fallback |
 | Route panel | Car and walking comparison cards, route summary, step-by-step preview |
-| Navigation | Heading-up follow cam, live green heading arrow, yellow next-turn arrow with countdown |
-| Alerts | Red alert under 500 m, WebAudio beeps, optional speech synthesis voice prompts |
+| Navigation | Three-zone cockpit: heading-up route ribbon (left), live green direction arrow (top-right, 2/3), orange next-turn arrow (bottom-right, 1/3) |
+| Alerts | Red next-turn arrow under 500 m, progressive WebAudio beeps, optional speech synthesis voice prompts |
 | Controls | Sound and voice toggles persisted locally, recenter, end trip |
 | Arrival | Arrival card with traveled distance and elapsed time |
 | Accessibility | Focus management, keyboard-driven search, ARIA labels and live regions, reduced-motion support |
@@ -81,11 +81,13 @@ The QA scripts launch your installed Microsoft Edge (`channel: "msedge"`). Set `
 1. **Search** resolves places to coordinates with Nominatim.
 2. **Routing** asks OSRM for a full driving and foot route, including geometry and step-by-step maneuvers.
 3. **Route model** (`js/api.js`) turns OSRM steps into maneuvers with bearings, distances, and human instructions.
-4. **Navigation** (`js/nav.js`) projects the current position onto the route, computes progress, and drives the HUD:
+4. **Navigation** (`js/nav.js`) projects the current position onto the route, computes progress, and drives the cockpit:
+   - left route ribbon = perspective projection of the road ahead, locked to the driver's heading
    - green arrow bearing = heading along the road ahead
-   - yellow arrow bearing = bearing toward the upcoming maneuver
-   - alert state activates at 500 m
-5. **Map** (`js/mapview.js`) follows the vehicle, keeps heading up, and redraws the route.
+   - orange arrow bearing = bearing toward the upcoming maneuver, turning red inside 500 m
+   - alert state activates at 500 m and beeps tighten as the distance shrinks
+5. **Road view** (`js/roadview.js`) draws the heading-up route ribbon on canvas with a live turn marker and destination flag.
+6. **Map** (`js/mapview.js`) follows the vehicle, keeps heading up, and redraws the route.
 
 GPS comes from `navigator.geolocation`; if permission or signal is unavailable, navigation falls back to a demo simulation automatically.
 
@@ -96,6 +98,7 @@ index.html            App shell and all UI markup
 styles.css            Design system, HUD, responsive layouts
 js/app.js             App controller: search, routes, toasts, modals
 js/nav.js             Navigation engine, arrows, alerts, arrival
+js/roadview.js        Heading-up canvas route ribbon for the left cockpit panel
 js/api.js             Nominatim + OSRM clients and route modeling
 js/geo.js             Geometry, interpolation, formatting
 js/mapview.js         Leaflet wrapper: tiles, route lines, follow cam

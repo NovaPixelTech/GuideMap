@@ -2034,6 +2034,14 @@ body.navigating .map-vignette {
   --arrow-glow: rgba(255, 200, 45, 0.5);
 }
 
+.tone-orange {
+  --arrow-hi: #ffe0a8;
+  --arrow-mid: #ff9f3c;
+  --arrow-lo: #c85b00;
+  --arrow-stroke: rgba(255, 236, 205, 0.78);
+  --arrow-glow: rgba(255, 152, 54, 0.55);
+}
+
 .tone-red {
   --arrow-hi: #ffb9a8;
   --arrow-mid: #ff5a5f;
@@ -2048,6 +2056,10 @@ body.navigating .map-vignette {
 
 .dial-next.tone-yellow {
   box-shadow: inset 0 0 38px rgba(255, 210, 63, 0.05), 0 0 42px rgba(255, 200, 43, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.dial-next.tone-orange {
+  box-shadow: inset 0 0 38px rgba(255, 160, 70, 0.06), 0 0 42px rgba(255, 148, 48, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .nav-next.is-alert .dial-next {
@@ -3306,5 +3318,689 @@ body.navigating .toast-host {
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: 0.001ms !important;
+  }
+}
+
+/* =========================================================
+   Cockpit navigation: three-zone split
+   left = route line ahead, right = now (2/3) + next (1/3)
+   ========================================================= */
+.nav-stage {
+  --panel-gap: 14px;
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--panel-gap);
+  padding:
+    max(74px, calc(env(safe-area-inset-top) + 62px))
+    max(14px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+
+.nav-stage > * {
+  pointer-events: auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.nav-lane {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background:
+    radial-gradient(circle at 50% 34%, rgba(58, 240, 145, 0.08), transparent 58%),
+    linear-gradient(180deg, #08140f 0%, #040b07 62%, #020604 100%);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  isolation: isolate;
+  transition: box-shadow 0.35s ease, border-color 0.35s ease;
+}
+
+.road-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lane-head {
+  position: absolute;
+  top: 20px;
+  left: 24px;
+  right: 24px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.9);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  pointer-events: none;
+}
+
+.lane-kicker {
+  color: rgba(158, 255, 198, 0.62);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.lane-dest {
+  max-width: 88%;
+  overflow: hidden;
+  color: #f2fff7;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lane-heading {
+  color: rgba(200, 230, 212, 0.62);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.lane-hud {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  z-index: 3;
+  padding: 12px 14px 9px;
+  border-radius: 19px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(4, 10, 7, 0.72);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.lane-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 8px 12px;
+}
+
+.lane-stat span {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--dim);
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.lane-stat strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lane-progress {
+  height: 4px;
+  margin-top: 10px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.lane-progress span {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #88ffbe, var(--green));
+  box-shadow: 0 0 10px rgba(86, 243, 154, 0.45);
+  transition: width 0.4s linear;
+}
+
+.lane-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  color: var(--dim);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.lane-foot #tripLabel {
+  flex: none;
+}
+
+.lane-credit {
+  margin-left: auto;
+  overflow: hidden;
+  color: rgba(190, 220, 202, 0.42);
+  font-size: 8px;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lane-credit:hover {
+  color: var(--muted);
+}
+
+.lane-foot .end-btn {
+  flex: none;
+}
+
+.nav-screen.is-alert .nav-lane {
+  border-color: rgba(255, 90, 96, 0.32);
+  box-shadow: inset 0 0 90px rgba(255, 50, 60, 0.1), 0 30px 90px rgba(0, 0, 0, 0.5);
+}
+
+.nav-screen.is-alert .lane-head {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+/* Right side: two stacked guidance panels */
+.nav-fan {
+  display: grid;
+  grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--panel-gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+.nav-fan .nav-now,
+.nav-fan .nav-next {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: border-color 0.35s ease, background 0.35s ease, box-shadow 0.35s ease;
+}
+
+.nav-fan .nav-now {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  gap: 8px;
+  padding: 18px;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(64, 245, 150, 0.13), transparent 62%),
+    linear-gradient(180deg, rgba(14, 28, 20, 0.94), rgba(5, 12, 8, 0.97));
+}
+
+.nav-fan .nav-next {
+  flex-direction: row;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 24px;
+  border-color: rgba(255, 170, 80, 0.16);
+  background:
+    radial-gradient(circle at 22% 50%, rgba(255, 150, 60, 0.13), transparent 60%),
+    linear-gradient(180deg, rgba(25, 20, 13, 0.94), rgba(9, 7, 5, 0.97));
+}
+
+.nav-fan .nav-next.is-alert {
+  border-color: rgba(255, 90, 96, 0.48);
+  background:
+    radial-gradient(circle at 22% 50%, rgba(255, 60, 72, 0.2), transparent 62%),
+    linear-gradient(180deg, rgba(32, 14, 15, 0.95), rgba(12, 5, 6, 0.97));
+  box-shadow: 0 0 70px rgba(255, 50, 60, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.now-dial-wrap,
+.next-dial-wrap {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.now-dial-wrap {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+.next-dial-wrap {
+  flex: none;
+}
+
+.nav-fan .dial-now {
+  width: min(34vw, 44vh, 460px);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.nav-fan .dial-next {
+  width: min(26vw, 24vh, 260px);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.nav-fan .dial-now .nav-arrow {
+  width: 64%;
+}
+
+.nav-fan .dial-next .nav-arrow {
+  width: 62%;
+}
+
+.nav-fan .dial-next.tone-orange {
+  box-shadow: inset 0 0 38px rgba(255, 170, 70, 0.06), 0 0 42px rgba(255, 150, 50, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.nav-fan .nav-now-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  max-width: min(420px, 100%);
+  text-align: center;
+}
+
+.nav-fan .now-road {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: clamp(15px, 1.6vw, 20px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-fan .now-heading {
+  color: rgba(170, 210, 188, 0.6);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.nav-fan .nav-next-meta {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  text-align: left;
+}
+
+.nav-fan .next-top {
+  width: 100%;
+  margin-bottom: 3px;
+}
+
+.nav-fan .turn-title {
+  font-size: clamp(16px, 2vw, 27px);
+  line-height: 1.08;
+}
+
+.nav-fan .turn-road {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-fan .next-distance {
+  margin-top: 6px;
+}
+
+.nav-fan .next-distance strong {
+  font-size: clamp(22px, 2.6vw, 36px);
+}
+
+.nav-fan .approach {
+  width: 100%;
+}
+
+.nav-fan .dial-cap {
+  font-size: 8px;
+}
+
+.nav-screen .recenter-wrap {
+  top: auto;
+  right: auto;
+  left: 28px;
+  bottom: 142px;
+}
+
+body.navigating .toast-host {
+  bottom: max(18px, env(safe-area-inset-bottom));
+}
+
+/* Medium screens */
+@media (max-width: 1000px) {
+  .nav-stage {
+    --panel-gap: 10px;
+    padding:
+      max(66px, calc(env(safe-area-inset-top) + 56px))
+      max(10px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+  }
+
+  .nav-lane,
+  .nav-fan .nav-now,
+  .nav-fan .nav-next {
+    border-radius: 22px;
+  }
+
+  .lane-head {
+    top: 14px;
+    left: 16px;
+    right: 16px;
+    gap: 3px;
+  }
+
+  .lane-dest {
+    max-width: 100%;
+    font-size: 17px;
+  }
+
+  .lane-heading {
+    font-size: 9px;
+  }
+
+  .lane-hud {
+    left: 9px;
+    right: 9px;
+    bottom: 9px;
+    padding: 9px 10px 8px;
+    border-radius: 15px;
+  }
+
+  .lane-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 8px;
+  }
+
+  .lane-stat span {
+    font-size: 6.8px;
+  }
+
+  .lane-stat strong {
+    font-size: 13.5px;
+  }
+
+  .lane-progress {
+    margin-top: 8px;
+  }
+
+  .lane-foot {
+    gap: 6px;
+    margin-top: 6px;
+    font-size: 8px;
+  }
+
+  .lane-credit {
+    font-size: 7px;
+  }
+
+  .lane-foot .end-btn {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 8.5px;
+  }
+
+  .nav-fan .nav-now {
+    gap: 5px;
+    padding: 12px;
+  }
+
+  .nav-fan .nav-next {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 10px 12px;
+  }
+
+  .nav-fan .nav-next-meta {
+    align-items: center;
+    width: 100%;
+    text-align: center;
+  }
+
+  .nav-fan .next-top {
+    justify-content: center;
+  }
+
+  .nav-fan .next-distance {
+    justify-content: center;
+    margin-top: 3px;
+  }
+
+  .nav-fan .turn-title {
+    font-size: 15px;
+  }
+
+  .nav-fan .turn-road {
+    font-size: 10px;
+  }
+
+  .nav-fan .next-distance strong {
+    font-size: 21px;
+  }
+
+  .nav-fan .dial-now {
+    width: min(100%, 44vh, 460px);
+  }
+
+  .nav-fan .dial-next {
+    width: min(72%, 16vh, 220px);
+  }
+
+  .nav-fan .next-dial-wrap {
+    width: 100%;
+  }
+
+  .nav-fan .dial-cap {
+    bottom: 7px;
+    font-size: 7px;
+  }
+
+  .nav-screen .recenter-wrap {
+    left: 18px;
+    bottom: 172px;
+  }
+}
+
+/* Phones held sideways: one compact row per guidance panel */
+@media (max-height: 560px) and (max-width: 1000px) {
+  .nav-stage {
+    --panel-gap: 8px;
+    padding:
+      max(52px, calc(env(safe-area-inset-top) + 46px))
+      max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+  }
+
+  .nav-lane,
+  .nav-fan .nav-now,
+  .nav-fan .nav-next {
+    border-radius: 18px;
+  }
+
+  .lane-head {
+    top: 9px;
+    left: 12px;
+    right: 12px;
+  }
+
+  .lane-kicker {
+    font-size: 7px;
+  }
+
+  .lane-dest {
+    font-size: 14px;
+  }
+
+  .lane-heading {
+    display: none;
+  }
+
+  .lane-hud {
+    padding: 7px 10px 6px;
+    border-radius: 12px;
+  }
+
+  .lane-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px 8px;
+  }
+
+  .lane-stat span {
+    font-size: 6px;
+    margin-bottom: 1px;
+  }
+
+  .lane-stat strong {
+    font-size: 12px;
+  }
+
+  .lane-progress {
+    height: 3px;
+    margin-top: 5px;
+  }
+
+  .lane-foot {
+    margin-top: 4px;
+    font-size: 7px;
+  }
+
+  .lane-credit {
+    display: none;
+  }
+
+  .lane-foot .end-btn {
+    height: 19px;
+    font-size: 8px;
+  }
+
+  .nav-fan .nav-now {
+    flex-direction: row;
+    justify-content: center;
+    gap: 14px;
+    padding: 8px 16px;
+  }
+
+  .nav-fan .nav-now-meta {
+    align-items: flex-start;
+    max-width: 46%;
+    text-align: left;
+  }
+
+  .nav-fan .now-road {
+    font-size: 13px;
+  }
+
+  .nav-fan .now-heading {
+    font-size: 8.5px;
+  }
+
+  .nav-fan .nav-next {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 7px 14px;
+  }
+
+  .nav-fan .nav-next-meta {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .nav-fan .next-top {
+    justify-content: flex-start;
+    margin-bottom: 1px;
+  }
+
+  .nav-fan .next-distance {
+    justify-content: flex-start;
+    margin-top: 1px;
+  }
+
+  .nav-fan .turn-title {
+    font-size: 14px;
+  }
+
+  .nav-fan .turn-road {
+    display: none;
+  }
+
+  .nav-fan .next-distance strong {
+    font-size: 18px;
+  }
+
+  .nav-fan .approach {
+    margin-top: 4px;
+  }
+
+  .nav-fan .dial-now {
+    width: min(32vh, 30vw, 240px);
+  }
+
+  .nav-fan .dial-next {
+    width: min(22vh, 22vw, 160px);
+  }
+
+  .nav-fan .dial-cap {
+    display: none;
+  }
+
+  .nav-screen .recenter-wrap {
+    left: 16px;
+    bottom: 104px;
+  }
+}
+
+@media (max-width: 460px) {
+  .lane-dest {
+    font-size: 15px;
+  }
+
+  .lane-stat strong {
+    font-size: 12.5px;
+  }
+
+  .lane-credit {
+    display: none;
+  }
+
+  .nav-fan .turn-title {
+    font-size: 14px;
+  }
+
+  .nav-fan .next-distance strong {
+    font-size: 19px;
+  }
+
+  .nav-fan .nav-next-meta {
+    gap: 0;
+  }
+
+  .nav-fan .approach {
+    margin-top: 5px;
   }
 }

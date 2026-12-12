@@ -255,20 +255,33 @@ console.log("\n# Layout: key elements inside viewport");
     await page.waitForSelector("#navScreen:not([hidden])", { timeout: 10000 });
     await page.waitForTimeout(600);
     const navOk = await page.evaluate(() => {
-      const dock = document.querySelector("#navDock").getBoundingClientRect();
-      const stats = document.querySelector(".nav-stats").getBoundingClientRect();
+      const stage = document.querySelector(".nav-stage").getBoundingClientRect();
+      const lane = document.querySelector(".nav-lane").getBoundingClientRect();
+      const fan = document.querySelector(".nav-fan").getBoundingClientRect();
+      const now = document.querySelector(".nav-now").getBoundingClientRect();
+      const next = document.querySelector(".nav-next").getBoundingClientRect();
       const top = document.querySelector(".nav-top").getBoundingClientRect();
       return {
-        dockInView: dock.top >= -1 && dock.bottom <= window.innerHeight + 1,
-        statsInDock: stats.left >= dock.left - 1 && stats.right <= dock.right + 1 && stats.bottom <= dock.bottom + 1,
-        mapVisible: dock.top > top.bottom + 40,
-        dockNoOverflow: document.querySelector("#navDock").scrollWidth <= document.querySelector("#navDock").clientWidth + 1,
+        stageInView: stage.top >= -1 && stage.bottom <= window.innerHeight + 1,
+        splitLeftRight: lane.right <= fan.left + 1,
+        laneInView: lane.left >= -1 && lane.right <= window.innerWidth + 1 && lane.bottom <= window.innerHeight + 1,
+        fanInView: fan.right <= window.innerWidth + 1 && fan.bottom <= window.innerHeight + 1,
+        twoThirds: now.height > next.height,
+        nowAboveNext: now.bottom <= next.top + 1,
+        mapVisible: lane.top >= top.bottom - 1,
+        noOverflow:
+          document.querySelector(".nav-stage").scrollWidth <= document.querySelector(".nav-stage").clientWidth + 1 &&
+          document.querySelector(".nav-stage").scrollHeight <= document.querySelector(".nav-stage").clientHeight + 1,
       };
     });
-    check(`${width}x${height}: dock inside viewport`, navOk.dockInView);
-    check(`${width}x${height}: stats inside dock`, navOk.statsInDock);
-    check(`${width}x${height}: map area remains`, navOk.mapVisible);
-    check(`${width}x${height}: dock content fits`, navOk.dockNoOverflow);
+    check(`${width}x${height}: stage inside viewport`, navOk.stageInView);
+    check(`${width}x${height}: left route + right guidance split`, navOk.splitLeftRight);
+    check(`${width}x${height}: route panel fits`, navOk.laneInView);
+    check(`${width}x${height}: guidance panels fit`, navOk.fanInView);
+    check(`${width}x${height}: now panel larger than next`, navOk.twoThirds);
+    check(`${width}x${height}: now stacked above next`, navOk.nowAboveNext);
+    check(`${width}x${height}: top bar clear of stage`, navOk.mapVisible);
+    check(`${width}x${height}: stage content fits`, navOk.noOverflow);
     check(`${width}x${height}: no runtime errors`, errors.length === 0, errors.join(" | "));
     await context.close();
   }

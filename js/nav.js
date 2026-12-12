@@ -59,9 +59,10 @@ function nextRoadText(maneuver, destination) {
 }
 
 export class NavigationSession {
-  constructor({ mapView, audio, els, onExit, onArrive, onError }) {
+  constructor({ mapView, audio, roadView, els, onExit, onArrive, onError }) {
     this.mapView = mapView;
     this.audio = audio;
+    this.roadView = roadView;
     this.els = els;
     this.onExit = onExit;
     this.onArrive = onArrive;
@@ -87,6 +88,10 @@ export class NavigationSession {
     this.wakeLock = null;
     this.lastFix = null;
     this.speedMps = 0;
+    this.beepTimer = null;
+    this.beeping = false;
+    this.beepInterval = 0;
+    this.beepStage = "early";
 
     this.els.soundBtn?.addEventListener("click", () => {
       this.audio.setMuted(!this.audio.muted);
@@ -167,18 +172,21 @@ export class NavigationSession {
     this.els.navScreen.classList.remove("is-alert");
     this.els.turnAlert.hidden = true;
     this.els.nextBlock.classList.remove("is-alert", "is-arrival");
-    this.els.nextDial.classList.remove("tone-red", "tone-green");
-    this.els.nextDial.classList.add("tone-yellow");
+    this.els.nextDial.classList.remove("tone-red", "tone-green", "tone-yellow");
+    this.els.nextDial.classList.add("tone-orange");
     this.els.recenterWrap.hidden = true;
 
     this.els.navModeChip.textContent = mode === "walk" ? "WALKING" : "DRIVING";
     this.els.navDemoChip.hidden = !demo;
+    if (this.els.laneDest) this.els.laneDest.textContent = this.destination;
     this.els.navScreen.hidden = false;
     this.els.navScreen.setAttribute("aria-hidden", "false");
     this.els.navBackBtn?.focus({ preventScroll: true });
 
+    this._stopBeeps();
     this.mapView.startNavigation(route, this.actualPosition);
     this.syncAudioButtons();
+    this.roadView?.start();
 
     this._updateRouteLines(true);
     this._render();
@@ -360,7 +368,7 @@ export class NavigationSession {
     this.els.nextBlock.classList.toggle("is-alert", alert);
     this.els.nextBlock.classList.toggle("is-arrival", isArrival);
     this.els.nextDial.classList.toggle("tone-red", alert);
-    this.els.nextDial.classList.toggle("tone-yellow", !alert && !isArrival);
+    this.els.nextDial.classList.toggle("tone-orange", !alert && !isArrival);
     this.els.nextDial.classList.toggle("tone-green", isArrival);
     this.els.turnAlert.hidden = !alert;
 
@@ -368,12 +376,68 @@ export class NavigationSession {
       this.els.alertTitle.textContent = `${shortTitle(next)} in ${formatDistance(next.remaining)}`;
       this.els.alertSub.textContent = next.instruction;
     }
+
+    this._syncBeeps(alert, next);
+  }
+
+  /**
+   * Repeating beeps inside the alert zone, getting denser as the turn nears:
+   * 500 m → 7 s, 300 m → 5 s, 220 m → 3.5 s, 150 m → 2.4 s, 90 m → 1.6 s, 45 m → 0.7 s.
+   */
+  _syncBeeps(alert, next) {
+    if (!alert || !next || next.type === "arrive") {
+      this._stopBeeps();
+      return;
+    }
+    const d = next.remaining;
+    const interval =
+      d > 400 ? 7000
+        : d > 300 ? 5000
+          : d > 220 ? 3500
+            : d > 150 ? 2400
+              : d > 90 ? 1600
+                : d > 45 ? 1050
+                  : 700;
+    const stage = d <= 80 ? "urgent" : d <= 200 ? "near" : "early";
+
+    if (!this.beeping) {
+      this.beeping = true;
+      this.beepInterval = interval;
+      this.beepStage = stage;
+      this._queueBeep(interval);
+      return;
+    }
+    if (interval !== this.beepInterval || stage !== this.beepStage) {
+      this.beepInterval = interval;
+      this.beepStage = stage;
+      this._queueBeep(interval);
+    }
+  }
+
+  _queueBeep(ms) {
+    clearTimeout(this.beepTimer);
+    this.beepTimer = setTimeout(() => {
+      if (!this.active || !this.beeping || this.finished) return;
+      this.audio.beep(this.beepStage);
+      this._haptic("tick");
+      this._queueBeep(this.beepInterval);
+    }, Math.max(260, ms));
+  }
+
+  _stopBeeps() {
+    this.beeping = false;
+    this.beepInterval = 0;
+    clearTimeout(this.beepTimer);
+    this.beepTimer = null;
   }
 
   _haptic(stage) {
     if (!("vibrate" in navigator)) return;
     const pattern =
-      stage === "urgent" ? [90, 60, 90, 60, 140] : stage === "near" ? [70, 50, 70] : [50, 60, 50];
+      stage === "tick" ? [14]
+        : stage === "urgent" ? [90, 60, 90, 60, 140]
+          : stage === "near" ? [70, 50, 70]
+            : [50, 60, 50];
     try {
       navigator.vibrate(pattern);
     } catch {
@@ -442,6 +506,14 @@ export class NavigationSession {
     const pct = route.distance ? clamp((this.progress / route.distance) * 100, 0, 100) : 0;
     this.els.tripFill.style.width = `${pct}%`;
     this.els.tripLabel.textContent = `${Math.round(pct)}% complete`;
+
+    this.roadView?.setState({
+      route,
+      progress: this.progress,
+      heading: this.heading,
+      next,
+      mode: this.mode,
+    });
   }
 
   _updateRouteLines(force = false) {
@@ -495,12 +567,14 @@ export class NavigationSession {
       this.watchId = null;
     }
     this._releaseWakeLock();
+    this._stopBeeps();
+    this.roadView?.stop();
 
     this.els.turnAlert.hidden = true;
     this.els.navScreen.classList.remove("is-alert");
     this.els.nextBlock.classList.remove("is-alert");
     this.els.nextBlock.classList.add("is-arrival");
-    this.els.nextDial.classList.remove("tone-yellow", "tone-red");
+    this.els.nextDial.classList.remove("tone-yellow", "tone-orange", "tone-red");
     this.els.nextDial.classList.add("tone-green");
     this.els.turnTitle.textContent = "You have arrived";
     this.els.turnRoad.textContent = this.destination;
@@ -543,11 +617,13 @@ export class NavigationSession {
       this.watchId = null;
     }
     this._releaseWakeLock();
+    this._stopBeeps();
+    this.roadView?.stop();
     this.audio.stopSpeaking();
     this.els.navScreen.classList.remove("is-alert");
     this.els.nextBlock.classList.remove("is-alert", "is-arrival");
-    this.els.nextDial.classList.remove("tone-red", "tone-green");
-    this.els.nextDial.classList.add("tone-yellow");
+    this.els.nextDial.classList.remove("tone-red", "tone-green", "tone-yellow");
+    this.els.nextDial.classList.add("tone-orange");
     this.els.turnAlert.hidden = true;
     this.els.recenterWrap.hidden = true;
     this.mapView.endNavigation();

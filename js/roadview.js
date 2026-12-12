@@ -1,0 +1,428 @@
+// Driver's-eye route ribbon for the left cockpit panel.
+// The route is drawn in perspective with the vehicle's heading locked to "up",
+// so the line always shows what the driver sees straight ahead.
+
+import { formatDistance, pointAt } from "./geo.js";
+
+const DEG = Math.PI / 180;
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+
+export class RoadView {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas?.getContext("2d") || null;
+    this.w = 0;
+    this.h = 0;
+    this.dpr = 1;
+
+    this.route = null;
+    this.progress = 0;
+    this.heading = 0;
+    this.next = null;
+    this.mode = "car";
+
+    this.smoothProgress = 0;
+    this.smoothHeading = 0;
+    this.running = false;
+    this.raf = 0;
+    this.last = 0;
+    this.reduced = Boolean(
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+    );
+
+    this._measure = this._measure.bind(this);
+    this._frame = this._frame.bind(this);
+
+    if (typeof ResizeObserver !== "undefined" && canvas) {
+      this._observer = new ResizeObserver(this._measure);
+      this._observer.observe(canvas);
+    } else {
+      window.addEventListener("resize", this._measure);
+    }
+    this._measure();
+  }
+
+  _measure() {
+    if (!this.canvas) return;
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (!w || !h) return;
+    const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+    if (w === this.w && h === this.h && dpr === this.dpr) return;
+    this.w = w;
+    this.h = h;
+    this.dpr = dpr;
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
+  }
+
+  /** Called on every navigation tick with the latest guidance state. */
+  setState({ route, progress = 0, heading = 0, next = null, mode = "car" }) {
+    if (route !== this.route) {
+      this.route = route;
+      this.smoothProgress = progress;
+      this.smoothHeading = heading;
+    }
+    this.progress = progress;
+    this.heading = heading;
+    this.next = next;
+    this.mode = mode;
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.smoothProgress = this.progress;
+    this.smoothHeading = this.heading;
+    this.last = performance.now();
+    this._measure();
+    this.raf = requestAnimationFrame(this._frame);
+  }
+
+  stop() {
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    if (this.ctx && this.w && this.h) {
+      this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    }
+  }
+
+  _frame(now) {
+    if (!this.running) return;
+    const dt = clamp((now - this.last) / 1000, 0, 0.05);
+    this.last = now;
+
+    if (!this.w || !this.h) this._measure();
+
+    const diff = this.progress - this.smoothProgress;
+    this.smoothProgress =
+      Math.abs(diff) > 120 ? this.progress : this.smoothProgress + diff * clamp(dt * 7, 0, 1);
+
+    const turn = ((this.heading - this.smoothHeading + 540) % 360) - 180;
+    this.smoothHeading = (this.smoothHeading + turn * clamp(dt * 7, 0, 1) + 360) % 360;
+
+    this._draw(now);
+    this.raf = requestAnimationFrame(this._frame);
+  }
+
+  /* ---------------------------------------------------------
+     Scene
+     --------------------------------------------------------- */
+
+  _draw(now) {
+    const { ctx, w, h, dpr } = this;
+    if (!ctx || !w || !h) return;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const horizon = h * 0.3;
+    const cx = w * 0.5;
+    const focal = Math.max(h * 1.05, w * 0.9);
+    const camHeight = 8.5;
+
+    this._drawSky(ctx, w, h, horizon, cx);
+
+    const route = this.route;
+    if (!route?.path?.coords?.length) {
+      this._drawVehicle(ctx, cx, h * 0.87);
+      return;
+    }
+
+    const base = pointAt(route.path, this.smoothProgress);
+    if (!base) return;
+
+    const range = this.mode === "walk" ? 95 : 195;
+    const total = Math.max(0, Math.min(range, route.distance - this.smoothProgress));
+    const metresLat = 111132;
+    const metresLng = 111320 * Math.cos(base.lat * DEG);
+    const rad = this.smoothHeading * DEG;
+    const sin = Math.sin(rad);
+    const cos = Math.cos(rad);
+
+    const project = (lat, lng) => {
+      const dx = (lng - base.lng) * metresLng;
+      const dy = (lat - base.lat) * metresLat;
+      const forward = dx * sin + dy * cos;
+      const lateral = dx * cos - dy * sin;
+      const depth = forward + 15;
+      const scale = focal / depth;
+      return {
+        depth,
+        forward,
+        x: cx + lateral * scale,
+        y: horizon + camHeight * scale,
+      };
+    };
+
+    this._drawGround(ctx, w, h, horizon, cx, focal);
+
+    const pts = [];
+    const step = total > 120 ? 3 : 2;
+    for (let d = 0; d <= total; d += step) {
+      const p = pointAt(route.path, this.smoothProgress + d);
+      if (!p) continue;
+      const q = project(p.lat, p.lng);
+      if (q.depth > 3) pts.push({ ...q, along: d });
+    }
+    if (pts.length < 2) {
+      this._drawVehicle(ctx, cx, h * 0.87);
+      return;
+    }
+
+    const widthFor = (depth) => clamp((focal * 5.4) / depth, 1.1, 54);
+
+    this._strokeRibbon(ctx, pts, {
+      widthFor,
+      color: (depth) => {
+        const t = clamp((depth - 18) / 190, 0, 1);
+        return `rgba(88, 255, 160, ${0.46 - t * 0.3})`;
+      },
+      glow: true,
+      glowWidth: 2.6,
+      shadow: 22,
+    });
+
+    this._strokeRibbon(ctx, pts, {
+      widthFor,
+      color: (depth) => {
+        const t = clamp((depth - 18) / 190, 0, 1);
+        return `rgba(198, 255, 220, ${0.98 - t * 0.55})`;
+      },
+      glow: false,
+    });
+
+    // Travelling centre dashes.
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(5, 22, 13, 0.5)";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([2, 13]);
+    ctx.lineDashOffset = this.reduced ? 0 : -((now * 0.018 + this.smoothProgress * 2.2) % 15);
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (const p of pts) ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    ctx.restore();
+
+    this._drawTurnMarker(ctx, project, route, horizon);
+
+    const destRemaining = route.distance - this.smoothProgress;
+    if (destRemaining <= total + 0.5) {
+      const end = pointAt(route.path, route.distance);
+      if (end) {
+        const q = project(end.lat, end.lng);
+        this._drawFlag(ctx, q.x, q.y);
+      }
+    }
+
+    this._drawVehicle(ctx, cx, h * 0.875);
+    this._drawVignette(ctx, w, h, cx, horizon);
+  }
+
+  _drawSky(ctx, w, h, horizon, cx) {
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#081510");
+    sky.addColorStop(0.3, "#06110c");
+    sky.addColorStop(0.62, "#03100a");
+    sky.addColorStop(1, "#010604");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    const glow = ctx.createRadialGradient(cx, horizon, 0, cx, horizon, Math.max(w, h) * 0.6);
+    glow.addColorStop(0, "rgba(64, 255, 150, 0.16)");
+    glow.addColorStop(0.45, "rgba(30, 150, 95, 0.07)");
+    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+
+    const line = ctx.createLinearGradient(0, horizon - 1, 0, horizon + 1);
+    line.addColorStop(0, "rgba(120, 255, 180, 0)");
+    line.addColorStop(0.5, "rgba(120, 255, 180, 0.22)");
+    line.addColorStop(1, "rgba(120, 255, 180, 0)");
+    ctx.fillStyle = line;
+    ctx.fillRect(0, horizon - 2, w, 4);
+  }
+
+  _drawGround(ctx, w, h, horizon, cx, focal) {
+    ctx.save();
+    ctx.lineWidth = 1;
+
+    // Depth rings.
+    for (const d of [14, 22, 36, 60, 100, 165]) {
+      const scale = focal / (d + 15);
+      const y = horizon + 8.5 * scale;
+      if (y > h * 0.93) continue;
+      const alpha = clamp(0.09 - d / 2600, 0.015, 0.09);
+      ctx.strokeStyle = `rgba(120, 255, 185, ${alpha})`;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    // Lane rays converging on the vanishing point.
+    for (const lat of [-16, -8, 8, 16]) {
+      const nearY = horizon + (8.5 * focal) / 16;
+      const nearX = cx + lat * (focal / 16);
+      ctx.strokeStyle = "rgba(120, 255, 185, 0.05)";
+      ctx.beginPath();
+      ctx.moveTo(nearX, nearY);
+      ctx.lineTo(cx + lat * (focal / 230), horizon + (8.5 * focal) / 230);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _strokeRibbon(ctx, pts, { widthFor, color, glow = false, glowWidth = 1, shadow = 0 }) {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (glow) {
+      ctx.shadowBlur = shadow;
+      ctx.shadowColor = "rgba(70, 255, 155, 0.55)";
+    }
+    for (let i = pts.length - 1; i > 0; i -= 1) {
+      const a = pts[i];
+      const b = pts[i - 1];
+      const depth = (a.depth + b.depth) / 2;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.lineWidth = widthFor(depth) * glowWidth;
+      ctx.strokeStyle = color(depth);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawTurnMarker(ctx, project, route, horizon) {
+    const next = this.next;
+    if (!next || next.type === "arrive" || !(next.remaining > 0)) return;
+
+    const point = pointAt(route.path, Math.min(route.distance, this.smoothProgress + next.remaining));
+    if (!point) return;
+    const q = project(point.lat, point.lng);
+    if (q.depth < 20 || q.y < horizon + 2) return;
+
+    const urgent = next.remaining <= 500;
+    const color = urgent ? "255, 86, 96" : "255, 156, 64";
+    const pulse = this.reduced ? 1 : 1 + Math.sin(performance.now() / 240) * 0.22;
+    const radius = clamp(8 + 160 / q.depth, 7, 17) * pulse;
+
+    const halo = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, radius * 3.4);
+    halo.addColorStop(0, `rgba(${color}, 0.55)`);
+    halo.addColorStop(0.5, `rgba(${color}, 0.18)`);
+    halo.addColorStop(1, `rgba(${color}, 0)`);
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, radius * 3.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(${color}, 0.95)`;
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, radius * 0.55, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = `rgba(${color}, 0.9)`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const label = formatDistance(next.remaining);
+    this._pill(ctx, label, q.x, q.y - radius - 14, urgent ? "#ff6a72" : "#ffb067");
+  }
+
+  _drawFlag(ctx, x, y) {
+    ctx.save();
+    const glow = ctx.createRadialGradient(x, y - 8, 0, x, y - 8, 22);
+    glow.addColorStop(0, "rgba(140, 255, 190, 0.45)");
+    glow.addColorStop(1, "rgba(140, 255, 190, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 24, y - 32, 48, 48);
+
+    ctx.strokeStyle = "rgba(230, 255, 240, 0.9)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 8);
+    ctx.lineTo(x, y - 18);
+    ctx.stroke();
+
+    ctx.fillStyle = "#7dffb6";
+    ctx.beginPath();
+    ctx.moveTo(x + 1, y - 18);
+    ctx.lineTo(x + 14, y - 13);
+    ctx.lineTo(x + 1, y - 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawVehicle(ctx, x, y) {
+    ctx.save();
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, 44);
+    glow.addColorStop(0, "rgba(110, 255, 175, 0.5)");
+    glow.addColorStop(0.55, "rgba(70, 255, 155, 0.16)");
+    glow.addColorStop(1, "rgba(70, 255, 155, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 48, y - 48, 96, 96);
+
+    ctx.beginPath();
+    ctx.moveTo(x, y - 17);
+    ctx.lineTo(x + 13, y + 9);
+    ctx.lineTo(x, y + 3);
+    ctx.lineTo(x - 13, y + 9);
+    ctx.closePath();
+    ctx.fillStyle = "#eafff2";
+    ctx.shadowBlur = 16;
+    ctx.shadowColor = "rgba(100, 255, 170, 0.9)";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawVignette(ctx, w, h, cx, horizon) {
+    const v = ctx.createRadialGradient(cx, horizon, h * 0.15, cx, horizon, Math.max(w, h) * 0.82);
+    v.addColorStop(0, "rgba(0, 0, 0, 0)");
+    v.addColorStop(0.7, "rgba(0, 0, 0, 0.18)");
+    v.addColorStop(1, "rgba(0, 0, 0, 0.55)");
+    ctx.fillStyle = v;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  _pill(ctx, text, x, y, color) {
+    ctx.save();
+    ctx.font = "700 10px Inter, system-ui, sans-serif";
+    const width = ctx.measureText(text).width + 14;
+    const pillX = clamp(x - width / 2, 8, this.w - width - 8);
+    const pillY = clamp(y - 9, 8, this.h - 26);
+    ctx.fillStyle = "rgba(6, 13, 9, 0.86)";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    this._roundedRect(ctx, pillX, pillY, width, 18, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, pillX + width / 2, pillY + 9.5);
+    ctx.restore();
+  }
+
+  _roundedRect(ctx, x, y, w, h, r) {
+    if (typeof ctx.roundRect === "function") {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      return;
+    }
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+}

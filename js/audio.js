@@ -115,6 +115,24 @@ export class NavAudio {
     }
   }
 
+  /** Short repeated tick used while approaching a turn (density handled by nav). */
+  beep(stage = "early") {
+    this.unlock();
+    if (this.muted) return;
+    const urgent = stage === "urgent";
+    const near = stage === "near";
+    if (urgent) {
+      this._tone(1520, 0, 0.07, { type: "square", gain: 0.05 });
+      this._tone(1900, 0.08, 0.08, { type: "square", gain: 0.04 });
+    } else if (near) {
+      this._tone(1280, 0, 0.08, { type: "triangle", gain: 0.06 });
+      this._tone(1600, 0.08, 0.09, { type: "sine", gain: 0.03 });
+    } else {
+      this._tone(980, 0, 0.09, { type: "sine", gain: 0.07 });
+      this._tone(1240, 0.08, 0.1, { type: "sine", gain: 0.028 });
+    }
+  }
+
   arrival() {
     this.unlock();
     if (this.muted) return;

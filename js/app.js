@@ -8,6 +8,7 @@ import {
 import { getRoute, searchPlaces, PROFILES } from "./api.js";
 import { MapView } from "./mapview.js";
 import { NavAudio } from "./audio.js";
+import { RoadView } from "./roadview.js";
 import { NavigationSession } from "./nav.js";
 
 const $ = (id) => document.getElementById(id);
@@ -46,6 +47,8 @@ const els = {
   navModeChip: $("navModeChip"),
   navDemoChip: $("navDemoChip"),
   navBackBtn: $("navBackBtn"),
+  roadCanvas: $("roadCanvas"),
+  laneDest: $("laneDest"),
   endBtn: $("endBtn"),
   soundBtn: $("soundBtn"),
   voiceBtn: $("voiceBtn"),
@@ -117,9 +120,11 @@ const state = {
 
 const mapView = new MapView($("map"));
 const audio = new NavAudio();
+const roadView = new RoadView($("roadCanvas"));
 const nav = new NavigationSession({
   mapView,
   audio,
+  roadView,
   els,
   onExit: endNavigation,
   onArrive: showArrival,

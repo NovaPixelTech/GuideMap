@@ -228,6 +228,106 @@
       </div>
     </div>
 
+    <div class="nav-stage">
+      <!-- Left half: driver's-eye route line, always heading-up -->
+      <section class="nav-lane" aria-label="Route ahead">
+        <canvas class="road-canvas" id="roadCanvas" aria-hidden="true"></canvas>
+
+        <div class="lane-head">
+          <span class="lane-kicker">Route ahead</span>
+          <strong class="lane-dest" id="laneDest">Your destination</strong>
+          <span class="lane-heading" id="headingText">Heading north</span>
+        </div>
+
+        <div class="lane-hud">
+          <div class="lane-stats">
+            <div class="lane-stat"><span>Remaining</span><strong id="remainDistance">—</strong></div>
+            <div class="lane-stat"><span>Time left</span><strong id="remainTime">—</strong></div>
+            <div class="lane-stat"><span>Arrive</span><strong id="etaTime">—</strong></div>
+            <div class="lane-stat"><span>Speed</span><strong id="speedValue">—</strong></div>
+          </div>
+          <div class="lane-progress" aria-hidden="true"><span id="tripFill"></span></div>
+          <div class="lane-foot">
+            <span id="tripLabel">0% complete</span>
+            <a class="lane-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap · CARTO</a>
+            <button type="button" class="end-btn" id="endBtn">End navigation</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right half: now (2/3) + next (1/3) -->
+      <section class="nav-fan" aria-label="Direction guidance">
+        <div class="nav-now" id="nowBlock">
+          <div class="now-dial-wrap">
+            <div class="arrow-dial dial-now tone-green" id="nowDial">
+              <span class="dial-ticks" aria-hidden="true"></span>
+              <span class="dial-glow" aria-hidden="true"></span>
+              <div class="arrow-rotor" id="greenArrowRotor">
+                <svg class="nav-arrow" viewBox="0 0 200 244" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="greenArrowGrad" x1="100" y1="8" x2="100" y2="236" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" style="stop-color:var(--arrow-hi)" />
+                      <stop offset=".55" style="stop-color:var(--arrow-mid)" />
+                      <stop offset="1" style="stop-color:var(--arrow-lo)" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="url(#greenArrowGrad)" stroke="var(--arrow-stroke)" stroke-width="2.5" stroke-linejoin="round" />
+                  <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="9" stroke-linejoin="round" opacity=".25" />
+                  <path d="M100 30 166 110h-36v82c-9 7-20 12-30 15V110H34L100 30Z" fill="rgba(255,255,255,.13)" />
+                  <path d="M139 116h48L100 8v22l66 86Z" fill="rgba(0,0,0,.12)" />
+                </svg>
+              </div>
+              <span class="dial-cap">NOW</span>
+            </div>
+          </div>
+          <div class="nav-now-meta">
+            <span class="nav-kicker">Current direction</span>
+            <strong class="now-road" id="currentRoad">Continue</strong>
+            <span class="now-heading">Follow the green arrow</span>
+          </div>
+        </div>
+
+        <div class="nav-next" id="nextBlock">
+          <div class="next-dial-wrap">
+            <div class="arrow-dial dial-next tone-orange" id="nextDial">
+              <span class="dial-ticks" aria-hidden="true"></span>
+              <span class="dial-glow" aria-hidden="true"></span>
+              <div class="arrow-rotor" id="turnArrowRotor">
+                <svg class="nav-arrow" viewBox="0 0 200 244" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="turnArrowGrad" x1="100" y1="8" x2="100" y2="236" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" style="stop-color:var(--arrow-hi)" />
+                      <stop offset=".55" style="stop-color:var(--arrow-mid)" />
+                      <stop offset="1" style="stop-color:var(--arrow-lo)" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="url(#turnArrowGrad)" stroke="var(--arrow-stroke)" stroke-width="2.5" stroke-linejoin="round" />
+                  <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="9" stroke-linejoin="round" opacity=".25" />
+                  <path d="M100 30 166 110h-36v82c-9 7-20 12-30 15V110H34L100 30Z" fill="rgba(255,255,255,.13)" />
+                  <path d="M139 116h48L100 8v22l66 86Z" fill="rgba(0,0,0,.12)" />
+                </svg>
+              </div>
+              <span class="dial-cap" id="turnCap">NEXT</span>
+            </div>
+          </div>
+
+          <div class="nav-next-meta">
+            <div class="next-top">
+              <span class="nav-kicker" id="turnKicker">Next turn</span>
+              <span class="next-time" id="turnTime">—</span>
+            </div>
+            <h2 class="turn-title" id="turnTitle">Finding your route</h2>
+            <p class="turn-road" id="turnRoad">Turn instructions will appear here</p>
+            <div class="next-distance">
+              <strong id="turnDistance">—</strong>
+              <span id="turnDistanceUnit">m</span>
+            </div>
+            <div class="approach" aria-hidden="true"><span id="approachFill"></span></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
     <div class="turn-alert" id="turnAlert" role="status" aria-live="polite" hidden>
       <span class="alert-bell" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none"><path d="M18 9.5a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6ZM10 19a2.2 2.2 0 0 0 4 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -244,101 +344,6 @@
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.2" opacity=".5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         Re-center
       </button>
-    </div>
-
-    <div class="nav-dock" id="navDock">
-      <div class="nav-now">
-        <div class="arrow-dial dial-now tone-green" id="nowDial">
-          <span class="dial-ticks" aria-hidden="true"></span>
-          <span class="dial-glow" aria-hidden="true"></span>
-          <div class="arrow-rotor" id="greenArrowRotor">
-            <svg class="nav-arrow" viewBox="0 0 200 244" aria-hidden="true">
-              <defs>
-                <linearGradient id="greenArrowGrad" x1="100" y1="8" x2="100" y2="236" gradientUnits="userSpaceOnUse">
-                  <stop offset="0" style="stop-color:var(--arrow-hi)" />
-                  <stop offset=".55" style="stop-color:var(--arrow-mid)" />
-                  <stop offset="1" style="stop-color:var(--arrow-lo)" />
-                </linearGradient>
-              </defs>
-              <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="url(#greenArrowGrad)" stroke="var(--arrow-stroke)" stroke-width="2.5" stroke-linejoin="round" />
-              <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="9" stroke-linejoin="round" opacity=".25" />
-              <path d="M100 30 166 110h-36v82c-9 7-20 12-30 15V110H34L100 30Z" fill="rgba(255,255,255,.13)" />
-              <path d="M139 116h48L100 8v22l66 86Z" fill="rgba(0,0,0,.12)" />
-            </svg>
-          </div>
-          <span class="dial-cap">NOW</span>
-        </div>
-        <div class="nav-now-meta">
-          <span class="nav-kicker">Current direction</span>
-          <strong class="now-road" id="currentRoad">Continue</strong>
-          <span class="now-heading" id="headingText">Heading north</span>
-        </div>
-      </div>
-
-      <div class="nav-divider" aria-hidden="true"></div>
-
-      <div class="nav-next" id="nextBlock">
-        <div class="arrow-dial dial-next tone-yellow" id="nextDial">
-          <span class="dial-ticks" aria-hidden="true"></span>
-          <span class="dial-glow" aria-hidden="true"></span>
-          <div class="arrow-rotor" id="turnArrowRotor">
-            <svg class="nav-arrow" viewBox="0 0 200 244" aria-hidden="true">
-              <defs>
-                <linearGradient id="turnArrowGrad" x1="100" y1="8" x2="100" y2="236" gradientUnits="userSpaceOnUse">
-                  <stop offset="0" style="stop-color:var(--arrow-hi)" />
-                  <stop offset=".55" style="stop-color:var(--arrow-mid)" />
-                  <stop offset="1" style="stop-color:var(--arrow-lo)" />
-                </linearGradient>
-              </defs>
-              <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="url(#turnArrowGrad)" stroke="var(--arrow-stroke)" stroke-width="2.5" stroke-linejoin="round" />
-              <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="9" stroke-linejoin="round" opacity=".25" />
-              <path d="M100 30 166 110h-36v82c-9 7-20 12-30 15V110H34L100 30Z" fill="rgba(255,255,255,.13)" />
-              <path d="M139 116h48L100 8v22l66 86Z" fill="rgba(0,0,0,.12)" />
-            </svg>
-          </div>
-          <span class="dial-cap" id="turnCap">NEXT</span>
-        </div>
-
-        <div class="nav-next-meta">
-          <div class="next-top">
-            <span class="nav-kicker" id="turnKicker">Next turn</span>
-            <span class="next-time" id="turnTime">—</span>
-          </div>
-          <h2 class="turn-title" id="turnTitle">Finding your route</h2>
-          <p class="turn-road" id="turnRoad">Turn instructions will appear here</p>
-          <div class="next-distance">
-            <strong id="turnDistance">—</strong>
-            <span id="turnDistanceUnit">m</span>
-          </div>
-          <div class="approach" aria-hidden="true"><span id="approachFill"></span></div>
-        </div>
-      </div>
-
-      <div class="nav-divider nav-divider-2" aria-hidden="true"></div>
-
-      <div class="nav-stats">
-        <div class="stat">
-          <span class="stat-label">Remaining</span>
-          <strong class="stat-value" id="remainDistance">—</strong>
-        </div>
-        <div class="stat">
-          <span class="stat-label">Time left</span>
-          <strong class="stat-value" id="remainTime">—</strong>
-        </div>
-        <div class="stat">
-          <span class="stat-label">Arrive</span>
-          <strong class="stat-value" id="etaTime">—</strong>
-        </div>
-        <div class="stat">
-          <span class="stat-label">Speed</span>
-          <strong class="stat-value" id="speedValue">—</strong>
-        </div>
-        <div class="stat-tripbar" aria-hidden="true"><span id="tripFill"></span></div>
-        <div class="nav-stats-foot">
-          <span class="trip-label" id="tripLabel">0% complete</span>
-          <button type="button" class="end-btn" id="endBtn">End navigation</button>
-        </div>
-      </div>
     </div>
   </section>
 
