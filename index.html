@@ -75,22 +75,20 @@
           <div class="search-fields">
             <div class="field-wrap" data-field="start">
               <label for="startInput">From</label>
-              <input id="startInput" name="start" type="text" placeholder="Your starting point" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="startSuggest" />
+              <input id="startInput" name="start" type="text" placeholder="Your starting point" spellcheck="false" readonly role="combobox" aria-autocomplete="list" aria-expanded="false" aria-haspopup="dialog" aria-controls="placePicker" />
               <button type="button" class="field-btn" id="locateBtn" title="Use my current location" aria-label="Use my current location">
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="1.2" opacity=".5"/></svg>
               </button>
-              <div class="suggest" id="startSuggest" role="listbox" aria-label="Starting point suggestions"></div>
             </div>
 
             <div class="field-divider"></div>
 
             <div class="field-wrap" data-field="end">
               <label for="endInput">To</label>
-              <input id="endInput" name="end" type="text" placeholder="Where are you going?" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="endSuggest" />
+              <input id="endInput" name="end" type="text" placeholder="Where are you going?" spellcheck="false" readonly role="combobox" aria-autocomplete="list" aria-expanded="false" aria-haspopup="dialog" aria-controls="placePicker" />
               <button type="button" class="field-btn clear-btn" id="clearEndBtn" title="Clear destination" aria-label="Clear destination" hidden>
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
               </button>
-              <div class="suggest" id="endSuggest" role="listbox" aria-label="Destination suggestions"></div>
             </div>
           </div>
 
@@ -198,6 +196,44 @@
     <div class="toast-host" id="toastHost" role="status" aria-live="polite"></div>
   </div>
 
+  <!-- Full-screen place picker -->
+  <div class="picker" id="placePicker" hidden aria-hidden="true">
+    <div class="picker-scrim" data-picker-close></div>
+    <section class="picker-panel" id="placePickerPanel" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+      <header class="picker-head">
+        <div class="picker-heading">
+          <span class="picker-kicker" id="pickerKicker">From</span>
+          <h2 class="picker-title" id="pickerTitle">Choose a starting point</h2>
+        </div>
+        <button type="button" class="picker-close" id="pickerClose" aria-label="Close search" data-picker-close>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+
+      <div class="picker-search">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.4" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input id="pickerInput" type="text" placeholder="Search for a place…" spellcheck="false" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pickerResults" enterkeyhint="search" />
+        <button type="button" class="picker-clear" id="pickerClear" aria-label="Clear search" hidden>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <button type="button" class="picker-current" id="pickerCurrent" hidden>
+        <span class="picker-current-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.2v3M12 18.8v3M2.2 12h3M18.8 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="7.4" stroke="currentColor" stroke-width="1.2" opacity=".5"/></svg>
+        </span>
+        <span class="picker-current-copy">
+          <strong>Use my current location</strong>
+          <span>Start from where you are right now</span>
+        </span>
+      </button>
+
+      <div class="picker-results" id="pickerResults" role="listbox" aria-label="Suggested places" aria-live="polite"></div>
+
+      <footer class="picker-foot">Search results © OpenStreetMap contributors</footer>
+    </section>
+  </div>
+
   <!-- Navigation screen -->
   <section class="nav-screen" id="navScreen" aria-hidden="true" hidden>
     <div class="nav-top">
@@ -226,6 +262,11 @@
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M5.8 11.3a6.2 6.2 0 0 0 12.4 0M12 17.5v3M9 20.5h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         </button>
       </div>
+    </div>
+
+    <div class="recalc-pill" id="recalcPill" role="status" aria-live="polite" hidden>
+      <span class="mini-spinner" aria-hidden="true"></span>
+      <span id="recalcText">Recalculating route…</span>
     </div>
 
     <div class="nav-stage">
@@ -348,13 +389,14 @@
   </section>
 
   <div class="arrival" id="arrival" hidden>
-    <div class="arrival-card" role="dialog" aria-modal="true" aria-labelledby="arrivalTitle">
+    <div class="arrival-card" role="alertdialog" aria-modal="true" aria-labelledby="arrivalTitle" aria-describedby="arrivalDest">
       <span class="arrival-glow" aria-hidden="true"></span>
+      <span class="arrival-rings" aria-hidden="true"></span>
       <div class="arrival-badge" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none"><path d="m5.5 12.5 4.2 4.2 8.8-9.4" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
       <span class="arrival-kicker">Journey complete</span>
-      <h2 id="arrivalTitle">You've arrived.</h2>
+      <h2 id="arrivalTitle">Destination reached</h2>
       <p class="arrival-dest" id="arrivalDest">—</p>
       <div class="arrival-stats">
         <div><span>Distance</span><strong id="arrivalDist">—</strong></div>

@@ -30,6 +30,16 @@ async function newPage(options = {}) {
   return { context, page, errors };
 }
 
+/** Open the full-screen picker for a field and choose the first match. */
+async function pickPlace(page, field, query) {
+  await page.click(`#${field}Input`);
+  await page.waitForSelector("#placePicker:not([hidden])", { timeout: 10000 });
+  await page.fill("#pickerInput", query);
+  await page.waitForSelector("#pickerResults .picker-item", { timeout: 25000 });
+  await page.click("#pickerResults .picker-item");
+  await page.waitForSelector("#placePicker", { state: "hidden", timeout: 5000 });
+}
+
 /* ---------------------------------------------------------
    Autocomplete + route flow
    --------------------------------------------------------- */
@@ -37,14 +47,10 @@ console.log("\n# Search, route comparison, mode switching");
 {
   const { context, page, errors } = await newPage();
 
-  await page.fill("#startInput", "Eiffel Tower");
-  await page.waitForSelector("#startSuggest .suggest-item", { timeout: 20000 });
-  await page.click("#startSuggest .suggest-item");
+  await pickPlace(page, "start", "Eiffel Tower");
   check("start autocomplete fills input", (await page.inputValue("#startInput")).length > 3);
 
-  await page.fill("#endInput", "Louvre Museum");
-  await page.waitForSelector("#endSuggest .suggest-item", { timeout: 20000 });
-  await page.click("#endSuggest .suggest-item");
+  await pickPlace(page, "end", "Louvre Museum");
   await page.waitForSelector("#startBtn:not([disabled])", { timeout: 45000 });
 
   const carTime = await page.locator('.mode-card[data-mode="car"] [data-time]').innerText();
@@ -103,22 +109,53 @@ console.log("\n# Current-location default and suggestion readability");
     (await page.locator("#startInput").getAttribute("class"))?.includes("has-current")
   );
 
-  await page.fill("#endInput", "Louvre Museum");
-  await page.waitForSelector("#endSuggest .suggest-item", { timeout: 20000 });
+  await page.click("#endInput");
+  await page.waitForSelector("#placePicker:not([hidden])", { timeout: 5000 });
+  await page.fill("#pickerInput", "Louvre Museum");
+  await page.waitForSelector("#pickerResults .picker-item", { timeout: 25000 });
+  const pickerFit = await page.evaluate(() => {
+    const panel = document.querySelector(".picker-panel").getBoundingClientRect();
+    const results = document.querySelector("#pickerResults");
+    const name = document.querySelector("#pickerResults .picker-name");
+    const detail = document.querySelector("#pickerResults .picker-detail");
+    return {
+      panelH: Math.round(panel.height),
+      vh: window.innerHeight,
+      nameClipped: name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1,
+      detailClipped: detail.scrollWidth > detail.clientWidth + 1 || detail.scrollHeight > detail.clientHeight + 1,
+      scrollable: getComputedStyle(results).overflowY === "auto",
+    };
+  });
   const nameSize = await page.$eval(
-    "#endSuggest .suggest-name",
+    "#pickerResults .picker-name",
     (el) => parseFloat(getComputedStyle(el).fontSize)
   );
   const detailSize = await page.$eval(
-    "#endSuggest .suggest-detail",
+    "#pickerResults .picker-detail",
     (el) => parseFloat(getComputedStyle(el).fontSize)
   );
+  check("place picker fills the viewport", pickerFit.panelH >= pickerFit.vh * 0.72, JSON.stringify(pickerFit));
+  check("suggestion names are never clipped", !pickerFit.nameClipped);
+  check("suggestion details are never clipped", !pickerFit.detailClipped);
+  check("suggestion list scrolls", pickerFit.scrollable);
   check("suggestion names are easier to read", nameSize >= 15, `${nameSize}px`);
   check("suggestion details are easier to read", detailSize >= 12, `${detailSize}px`);
+  await page.click("#pickerResults .picker-item");
+  await page.waitForSelector("#placePicker", { state: "hidden", timeout: 5000 });
 
-  await page.fill("#startInput", "Eiffel Tower");
-  await page.waitForSelector("#startSuggest .suggest-item", { timeout: 20000 });
-  await page.click("#startSuggest .suggest-item");
+  await page.click("#startInput");
+  await page.waitForSelector("#placePicker:not([hidden])", { timeout: 5000 });
+  check("current-location shortcut is offered for the start", await page.locator("#pickerCurrent").isVisible());
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#placePicker", { state: "hidden", timeout: 5000 });
+
+  await page.click("#endInput");
+  await page.waitForSelector("#placePicker:not([hidden])", { timeout: 5000 });
+  check("current-location shortcut is hidden for the destination", await page.locator("#pickerCurrent").isHidden());
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#placePicker", { state: "hidden", timeout: 5000 });
+
+  await pickPlace(page, "start", "Eiffel Tower");
   check("start can be overridden by search", (await page.inputValue("#startInput")).includes("Eiffel"));
   check(
     "override clears the current-location marker",
@@ -226,6 +263,8 @@ console.log("\n# Demo navigation, 500 m alert, arrival");
 
   await page.waitForSelector("#arrival:not([hidden])", { timeout: 120000 });
   check("arrival overlay appears", await page.locator("#arrival").isVisible());
+  check("arrival title says destination reached", /destination reached/i.test(await page.locator("#arrivalTitle").innerText()));
+  check("arrival kicker confirms completion", /journey complete/i.test(await page.locator(".arrival-kicker").innerText()));
   check("arrival names destination", (await page.locator("#arrivalDest").innerText()).toLowerCase().includes("louvre"));
   check("arrival has distance", /\d/.test(await page.locator("#arrivalDist").innerText()));
 
@@ -234,6 +273,50 @@ console.log("\n# Demo navigation, 500 m alert, arrival");
   check("Done closes nav", await page.locator("#navScreen").isHidden());
   check("Done restores planner", await page.locator("#routePanel").isVisible());
   check("body no longer navigating", !(await page.locator("body").getAttribute("class"))?.includes("navigating"));
+  check("no runtime errors", errors.length === 0, errors.join(" | "));
+  await context.close();
+}
+
+/* ---------------------------------------------------------
+   Realtime reroute when the driver leaves the route
+   --------------------------------------------------------- */
+console.log("\n# Realtime reroute when off course");
+{
+  const { context, page, errors } = await newPage({
+    permissions: ["geolocation"],
+    geolocation: { latitude: 48.8584, longitude: 2.2945 },
+  });
+  await page.click("#sampleBtn");
+  await page.waitForSelector("#startBtn:not([disabled])", { timeout: 45000 });
+  check("recalc pill starts hidden", await page.locator("#recalcPill").isHidden());
+
+  await page.click("#startBtn");
+  await page.waitForSelector("#navScreen:not([hidden])", { timeout: 15000 });
+  check("live navigation starts with GPS", await page.locator("#navDemoChip").isHidden());
+
+  let sawPill = false;
+  let pillText = "";
+  for (let i = 0; i < 12; i += 1) {
+    await context.setGeolocation({ latitude: 48.872 + i * 0.0004, longitude: 2.2945 });
+    await page.waitForTimeout(450);
+    const pill = await page.evaluate(() => {
+      const node = document.querySelector("#recalcPill");
+      return {
+        visible: node && !node.hidden,
+        text: document.querySelector("#recalcText")?.textContent || "",
+      };
+    });
+    if (pill.visible) {
+      sawPill = true;
+      if (pill.text) pillText = pill.text;
+      if (/updated/i.test(pill.text)) break;
+    }
+  }
+  check("reroute pill appears when off route", sawPill);
+  check("reroute applies a fresh route", /updated/i.test(pillText), pillText || "no status");
+
+  await page.click("#navBackBtn");
+  await page.waitForSelector("#navScreen", { state: "hidden", timeout: 5000 });
   check("no runtime errors", errors.length === 0, errors.join(" | "));
   await context.close();
 }
@@ -286,10 +369,13 @@ console.log("\n# Geocoding failure UI");
 {
   const { context, page, errors } = await newPage();
   await page.route(/nominatim\.openstreetmap\.org/, (route) => route.fulfill({ status: 500, body: "" }));
-  await page.fill("#endInput", "Somewhere far");
-  await page.waitForTimeout(1500);
-  const text = await page.locator("#endSuggest").innerText().catch(() => "");
+  await page.click("#endInput");
+  await page.waitForSelector("#placePicker:not([hidden])", { timeout: 5000 });
+  await page.fill("#pickerInput", "Somewhere far");
+  await page.waitForTimeout(2000);
+  const text = await page.locator("#pickerResults").innerText().catch(() => "");
   check("search failure message shown", /unavailable/i.test(text), text.replace(/\s+/g, " "));
+  await page.keyboard.press("Escape");
   check("no runtime errors", errors.length === 0, errors.join(" | "));
   await context.close();
 }

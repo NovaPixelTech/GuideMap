@@ -22,8 +22,15 @@ const els = {
   modeCards: Array.from(document.querySelectorAll(".mode-card")),
   startInput: $("startInput"),
   endInput: $("endInput"),
-  startSuggest: $("startSuggest"),
-  endSuggest: $("endSuggest"),
+  picker: $("placePicker"),
+  pickerPanel: $("placePickerPanel"),
+  pickerKicker: $("pickerKicker"),
+  pickerTitle: $("pickerTitle"),
+  pickerInput: $("pickerInput"),
+  pickerResults: $("pickerResults"),
+  pickerClear: $("pickerClear"),
+  pickerCurrent: $("pickerCurrent"),
+  pickerClose: $("pickerClose"),
   locateBtn: $("locateBtn"),
   clearEndBtn: $("clearEndBtn"),
   swapBtn: $("swapBtn"),
@@ -80,6 +87,8 @@ const els = {
   speedValue: $("speedValue"),
   tripFill: $("tripFill"),
   tripLabel: $("tripLabel"),
+  recalcPill: $("recalcPill"),
+  recalcText: $("recalcText"),
   arrival: $("arrival"),
   arrivalDest: $("arrivalDest"),
   arrivalDist: $("arrivalDist"),
@@ -264,6 +273,19 @@ function placeFromFix(fix) {
   };
 }
 
+/** Set the From field to the live GPS position. */
+function applyCurrentStart(fix) {
+  const place = placeFromFix(fix);
+  state.start = place;
+  state.startTouched = true;
+  state.startIsCurrent = true;
+  els.startInput.value = place.label;
+  els.startInput.classList.add("has-current");
+  els.locateBtn.classList.remove("is-nudge");
+  mapView.goTo(fix, 15);
+  return place;
+}
+
 /**
  * Default the trip to "My location" as early as possible, without ever
  * fighting the user: if they start typing or pick a place while we wait
@@ -279,12 +301,7 @@ async function prefillCurrentLocation() {
   try {
     const fix = await getCurrentPosition({ timeout: 12000 });
     if (state.start || state.startTouched || els.startInput.value.trim() !== before.trim()) return;
-    const place = placeFromFix(fix);
-    state.start = place;
-    state.startIsCurrent = true;
-    els.startInput.value = place.label;
-    els.startInput.classList.add("has-current");
-    mapView.goTo(fix, 15);
+    applyCurrentStart(fix);
     updateMapHint();
     if (state.end) void loadRoutes();
   } catch {
@@ -298,195 +315,273 @@ async function prefillCurrentLocation() {
 }
 
 /* =========================================================
-   Autocomplete
+   Full-screen place picker
    ========================================================= */
 
-function setupAutocomplete({ key, input, dropdown, onSelect, onEdit }) {
-  let timer = null;
-  let controller = null;
-  let items = [];
-  let activeIndex = -1;
-  let lastQuery = "";
+const picker = {
+  key: null,
+  items: [],
+  activeIndex: -1,
+  controller: null,
+  timer: null,
+  lastQuery: "",
+  lastFocused: null,
+  suppressOpen: false,
+};
 
-  const setExpanded = (open) => input.setAttribute("aria-expanded", String(open));
-
-  function close() {
-    dropdown.classList.remove("is-open");
-    setExpanded(false);
-    activeIndex = -1;
-  }
-
-  function setState(html) {
-    dropdown.replaceChildren();
-    const el = document.createElement("div");
-    el.className = "suggest-state";
-    el.innerHTML = html;
-    dropdown.append(el);
-    dropdown.classList.add("is-open");
-    setExpanded(true);
-  }
-
-  function highlight(index) {
-    const nodes = Array.from(dropdown.querySelectorAll(".suggest-item"));
-    nodes.forEach((node, i) => node.classList.toggle("is-active", i === index));
-    if (nodes[index]) {
-      nodes[index].scrollIntoView({ block: "nearest" });
-    }
-  }
-
-  function choose(place) {
-    items = [];
-    controller?.abort();
-    clearTimeout(timer);
-    close();
-    onSelect(place);
-  }
-
-  function render() {
-    dropdown.replaceChildren();
-    if (!items.length) {
-      setState("No places found. Try a more specific search.");
-      return;
-    }
-    items.forEach((place, index) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "suggest-item";
-      button.setAttribute("role", "option");
-      button.innerHTML = `
-        <span class="suggest-pin"><svg viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="10" r="2.4" stroke="currentColor" stroke-width="1.6"/></svg></span>
-        <span class="suggest-text"><span class="suggest-name"></span><span class="suggest-detail"></span></span>`;
-      button.querySelector(".suggest-name").textContent = place.label;
-      button.querySelector(".suggest-detail").textContent = place.detail || "";
-      button.addEventListener("pointerdown", (event) => event.preventDefault());
-      button.addEventListener("click", () => choose(place));
-      dropdown.append(button);
-    });
-    dropdown.classList.add("is-open");
-    setExpanded(true);
-    activeIndex = -1;
-  }
-
-  async function runSearch(query) {
-    if (query.length < 2) {
-      close();
-      return;
-    }
-    if (query === lastQuery && items.length) {
-      dropdown.classList.add("is-open");
-      setExpanded(true);
-      return;
-    }
-    lastQuery = query;
-    controller?.abort();
-    controller = new AbortController();
-    const current = controller;
-    setState('<span class="mini-spinner"></span> Searching places…');
-    try {
-      const results = await searchPlaces(query, { signal: current.signal });
-      if (current.signal.aborted) return;
-      items = results;
-      render();
-    } catch (error) {
-      if (current.signal.aborted || error?.name === "AbortError") return;
-      items = [];
-      setState("Search is unavailable right now. Check your connection.");
-    }
-  }
-
-  input.addEventListener("input", () => {
-    onEdit(input.value);
-    items = [];
-    lastQuery = "";
-    clearTimeout(timer);
-    controller?.abort();
-    const query = input.value.trim();
-    if (query.length < 2) {
-      close();
-      return;
-    }
-    timer = setTimeout(() => runSearch(query), 380);
-  });
-
-  input.addEventListener("focus", () => {
-    if (items.length) {
-      dropdown.classList.add("is-open");
-      setExpanded(true);
-    }
-  });
-
-  input.addEventListener("keydown", (event) => {
-    const open = dropdown.classList.contains("is-open");
-    if (event.key === "ArrowDown") {
-      if (!open) return;
-      event.preventDefault();
-      activeIndex = Math.min(items.length - 1, activeIndex + 1);
-      highlight(activeIndex);
-    } else if (event.key === "ArrowUp") {
-      if (!open) return;
-      event.preventDefault();
-      activeIndex = Math.max(0, activeIndex - 1);
-      highlight(activeIndex);
-    } else if (event.key === "Enter") {
-      if (open && items.length) {
-        event.preventDefault();
-        choose(items[activeIndex >= 0 ? activeIndex : 0]);
-      }
-    } else if (event.key === "Escape") {
-      close();
-    }
-  });
-
-  document.addEventListener("pointerdown", (event) => {
-    if (!dropdown.contains(event.target) && event.target !== input) close();
-  });
-
-  return {
-    close,
-    clear() {
-      items = [];
-      close();
-    },
-    key,
-  };
+function renderPickerState(html) {
+  els.pickerResults.replaceChildren();
+  const el = document.createElement("div");
+  el.className = "picker-state";
+  el.innerHTML = html;
+  els.pickerResults.append(el);
+  els.pickerInput.setAttribute("aria-expanded", "false");
+  els.pickerInput.removeAttribute("aria-activedescendant");
 }
 
-const startSearch = setupAutocomplete({
-  key: "start",
-  input: els.startInput,
-  dropdown: els.startSuggest,
-  onSelect: (place) => selectPlace("start", place),
-  onEdit: (value) => handleEdit("start", value),
-});
+function highlightPicker(index) {
+  const nodes = Array.from(els.pickerResults.querySelectorAll(".picker-item"));
+  nodes.forEach((node, i) => node.classList.toggle("is-active", i === index));
+  const active = nodes[index];
+  if (active) {
+    els.pickerInput.setAttribute("aria-activedescendant", active.id);
+    active.scrollIntoView({ block: "nearest" });
+  } else {
+    els.pickerInput.removeAttribute("aria-activedescendant");
+  }
+}
 
-const endSearch = setupAutocomplete({
-  key: "end",
-  input: els.endInput,
-  dropdown: els.endSuggest,
-  onSelect: (place) => selectPlace("end", place),
-  onEdit: (value) => handleEdit("end", value),
-});
+function closePicker({ restoreFocus = true } = {}) {
+  if (els.picker.hidden) return;
+  picker.controller?.abort();
+  clearTimeout(picker.timer);
+  els.picker.hidden = true;
+  els.picker.setAttribute("aria-hidden", "true");
+  document.body.classList.remove("picking");
+  els.startInput.setAttribute("aria-expanded", "false");
+  els.endInput.setAttribute("aria-expanded", "false");
+  picker.items = [];
+  picker.key = null;
 
-// While the field reads "My location", focusing it selects the text so
-// typing instantly replaces it with a custom starting point.
+  const target = picker.lastFocused;
+  picker.lastFocused = null;
+  if (restoreFocus && target?.isConnected) {
+    picker.suppressOpen = true;
+    target.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      picker.suppressOpen = false;
+    });
+  }
+}
+
+function choosePickerPlace(place) {
+  const key = picker.key;
+  picker.items = [];
+  picker.controller?.abort();
+  clearTimeout(picker.timer);
+  closePicker();
+  if (key && place) selectPlace(key, place);
+}
+
+function renderPickerResults() {
+  els.pickerResults.replaceChildren();
+  if (!picker.items.length) {
+    renderPickerState("No places found. Try a more specific search.");
+    return;
+  }
+  picker.items.forEach((place, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "picker-item";
+    button.id = `pickerOption${index}`;
+    button.setAttribute("role", "option");
+    button.innerHTML = `
+      <span class="picker-pin"><svg viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="10" r="2.4" stroke="currentColor" stroke-width="1.6"/></svg></span>
+      <span class="picker-text"><span class="picker-name"></span><span class="picker-detail"></span></span>
+      <span class="picker-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 12h13M13 6.5 18.5 12 13 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+    button.querySelector(".picker-name").textContent = place.label;
+    button.querySelector(".picker-detail").textContent = place.detail || "";
+    button.addEventListener("pointerdown", (event) => event.preventDefault());
+    button.addEventListener("click", () => choosePickerPlace(place));
+    els.pickerResults.append(button);
+  });
+  els.pickerInput.setAttribute("aria-expanded", "true");
+  els.pickerInput.removeAttribute("aria-activedescendant");
+  picker.activeIndex = -1;
+}
+
+async function runPickerSearch(query) {
+  if (query.length < 2) {
+    renderPickerState(
+      picker.key === "start"
+        ? "Type to search for a starting point, or use your current location."
+        : "Type a place, street or address to see suggestions."
+    );
+    return;
+  }
+  if (query === picker.lastQuery && picker.items.length) return;
+  picker.lastQuery = query;
+  picker.controller?.abort();
+  picker.controller = new AbortController();
+  const current = picker.controller;
+  renderPickerState('<span class="mini-spinner"></span> Searching places…');
+  try {
+    const results = await searchPlaces(query, { signal: current.signal });
+    if (current.signal.aborted) return;
+    picker.items = results;
+    renderPickerResults();
+  } catch (error) {
+    if (current.signal.aborted || error?.name === "AbortError") return;
+    picker.items = [];
+    renderPickerState("Search is unavailable right now. Check your connection.");
+  }
+}
+
+function openPicker(key) {
+  if (!els.picker.hidden && picker.key === key) return;
+  picker.lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  picker.key = key;
+  picker.items = [];
+  picker.activeIndex = -1;
+  picker.lastQuery = "";
+  picker.controller?.abort();
+  clearTimeout(picker.timer);
+
+  const isStart = key === "start";
+  const current = isStart ? state.start : state.end;
+  els.pickerKicker.textContent = isStart ? "From" : "To";
+  els.pickerTitle.textContent = isStart ? "Choose a starting point" : "Where are you going?";
+  els.pickerCurrent.hidden = !isStart;
+  els.pickerInput.placeholder = isStart
+    ? "Search for a starting point…"
+    : "Search for a destination…";
+  // "My location" is a shortcut, not a search term — start with a clean field.
+  els.pickerInput.value = isStart && state.startIsCurrent ? "" : current?.label || "";
+  els.pickerClear.hidden = !els.pickerInput.value;
+  els.picker.hidden = false;
+  els.picker.setAttribute("aria-hidden", "false");
+  document.body.classList.add("picking");
+  els.startInput.setAttribute("aria-expanded", String(key === "start"));
+  els.endInput.setAttribute("aria-expanded", String(key === "end"));
+
+  renderPickerState(
+    isStart
+      ? "Type to search for a starting point, or use your current location."
+      : "Type a place, street or address to see suggestions."
+  );
+
+  requestAnimationFrame(() => {
+    els.pickerInput.focus({ preventScroll: true });
+    els.pickerInput.select();
+    const query = els.pickerInput.value.trim();
+    if (query.length >= 2) void runPickerSearch(query);
+  });
+}
+
+function bindPickerField(key, input) {
+  const open = () => {
+    if (picker.suppressOpen) return;
+    openPicker(key);
+  };
+  input.addEventListener("focus", open);
+  input.addEventListener("click", open);
+}
+
+bindPickerField("start", els.startInput);
+bindPickerField("end", els.endInput);
+
+// While the field reads "My location", focusing it selects the text so the
+// picker can replace it with a custom starting point straight away.
 els.startInput.addEventListener("focus", () => {
   if (state.startIsCurrent) requestAnimationFrame(() => els.startInput.select());
 });
 
-function handleEdit(key, value) {
-  if (key === "start") {
-    state.startTouched = true;
-    state.startIsCurrent = false;
-    els.startInput.classList.remove("has-current");
-    els.locateBtn.classList.remove("is-nudge");
+els.pickerInput.addEventListener("input", () => {
+  const query = els.pickerInput.value.trim();
+  els.pickerClear.hidden = !els.pickerInput.value;
+  picker.items = [];
+  picker.lastQuery = "";
+  clearTimeout(picker.timer);
+  picker.controller?.abort();
+  if (query.length < 2) {
+    void runPickerSearch(query);
+    return;
   }
-  const current = state[key];
-  if (current && value.trim() !== current.label) {
-    state[key] = null;
-    invalidateRoutes();
+  renderPickerState('<span class="mini-spinner"></span> Searching places…');
+  picker.timer = setTimeout(() => void runPickerSearch(query), 350);
+});
+
+els.pickerInput.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowDown") {
+    if (!picker.items.length) return;
+    event.preventDefault();
+    picker.activeIndex = Math.min(picker.items.length - 1, picker.activeIndex + 1);
+    highlightPicker(picker.activeIndex);
+  } else if (event.key === "ArrowUp") {
+    if (!picker.items.length) return;
+    event.preventDefault();
+    picker.activeIndex = Math.max(0, picker.activeIndex - 1);
+    highlightPicker(picker.activeIndex);
+  } else if (event.key === "Enter") {
+    if (picker.items.length) {
+      event.preventDefault();
+      choosePickerPlace(picker.items[picker.activeIndex >= 0 ? picker.activeIndex : 0]);
+    }
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    closePicker();
   }
-  if (key === "end") updateClearButton();
-}
+});
+
+els.pickerClear.addEventListener("click", () => {
+  els.pickerInput.value = "";
+  els.pickerClear.hidden = true;
+  picker.items = [];
+  picker.lastQuery = "";
+  picker.controller?.abort();
+  void runPickerSearch("");
+  els.pickerInput.focus({ preventScroll: true });
+});
+
+els.picker.addEventListener("click", (event) => {
+  if (event.target.closest("[data-picker-close]")) closePicker();
+});
+
+els.pickerPanel.addEventListener("keydown", (event) => {
+  if (event.key !== "Tab") return;
+  const nodes = Array.from(
+    els.pickerPanel.querySelectorAll("button, input, [tabindex]:not([tabindex='-1'])")
+  ).filter((node) => !node.hidden && !node.disabled && node.offsetParent !== null);
+  if (!nodes.length) return;
+  const first = nodes[0];
+  const last = nodes[nodes.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
+
+els.pickerCurrent.addEventListener("click", async () => {
+  els.pickerCurrent.classList.add("is-loading");
+  try {
+    const fix = await getCurrentPosition();
+    applyCurrentStart(fix);
+    closePicker();
+    if (state.end) {
+      await loadRoutes();
+    } else {
+      updateMapHint();
+      toast("Start set to your current location. Where would you like to go?", "info", 3800);
+    }
+  } catch {
+    toast("Couldn't access your location. Check browser permissions.", "error");
+  } finally {
+    els.pickerCurrent.classList.remove("is-loading");
+  }
+});
 
 function selectPlace(key, place) {
   state[key] = place;
@@ -657,12 +752,6 @@ for (const card of els.modeCards) {
 
 els.searchForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const input = document.activeElement;
-  if (input instanceof HTMLInputElement) {
-    const dropdown = input.id === "startInput" ? els.startSuggest : els.endSuggest;
-    const first = dropdown.querySelector(".suggest-item");
-    first?.click();
-  }
 });
 
 els.swapBtn.addEventListener("click", () => {
@@ -673,8 +762,7 @@ els.swapBtn.addEventListener("click", () => {
   els.startInput.classList.remove("has-current");
   [els.startInput.value, els.endInput.value] = [els.endInput.value, els.startInput.value];
   updateClearButton();
-  startSearch.close();
-  endSearch.close();
+  closePicker();
   els.swapBtn.classList.remove("is-swapping");
   void els.swapBtn.offsetWidth;
   els.swapBtn.classList.add("is-swapping");
@@ -693,22 +781,15 @@ els.clearEndBtn.addEventListener("click", () => {
   els.endInput.value = "";
   updateClearButton();
   invalidateRoutes();
-  els.endInput.focus();
+  els.endInput.blur();
 });
 
 els.locateBtn.addEventListener("click", async () => {
   els.locateBtn.disabled = true;
   try {
     const fix = await getCurrentPosition();
-    const place = placeFromFix(fix);
-    state.start = place;
-    state.startTouched = true;
-    state.startIsCurrent = true;
-    els.startInput.value = place.label;
-    els.startInput.classList.add("has-current");
-    els.locateBtn.classList.remove("is-nudge");
-    startSearch.close();
-    mapView.goTo(fix, 15);
+    applyCurrentStart(fix);
+    closePicker();
     if (state.end) {
       await loadRoutes();
     } else {
@@ -732,8 +813,7 @@ els.sampleBtn.addEventListener("click", () => {
   els.startInput.value = SAMPLE.start.label;
   els.endInput.value = SAMPLE.end.label;
   updateClearButton();
-  startSearch.close();
-  endSearch.close();
+  closePicker();
   loadRoutes();
 });
 
@@ -819,6 +899,7 @@ async function startNavigation({ demo }) {
     mode: state.mode,
     demo: runDemo,
     initialPosition: runDemo ? null : initialPosition,
+    destinationPlace: state.end,
   });
 
   state.starting = false;
@@ -878,8 +959,9 @@ document.addEventListener("keydown", (event) => {
     endNavigation();
     return;
   }
-  startSearch.close();
-  endSearch.close();
+  if (!els.picker.hidden) {
+    closePicker();
+  }
 });
 
 /* =========================================================
@@ -888,8 +970,6 @@ document.addEventListener("keydown", (event) => {
 
 updateClearButton();
 updateMapHint();
-startSearch.clear();
-endSearch.clear();
 
 // Starting point defaults to wherever the user is right now. They can still
 // click the From field to search for a different start at any time.

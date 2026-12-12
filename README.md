@@ -12,22 +12,24 @@ A polished, zero-build turn-by-turn navigation web app in the spirit of Google M
 
 - **A cockpit built for the road.** The navigation screen is split into three optical zones: a driver's-eye route ribbon on the left that is always heading-up, a giant green arrow top-right showing where the road goes right now, and an orange next-turn arrow bottom-right showing your upcoming maneuver.
 - **Smart turn alerts.** Inside 500 m of a turn, the upcoming arrow turns red, the panel pulses, and beeps play at increasingly dense intervals as the turn approaches. Voice guidance is one tap away.
+- **Reroutes the moment you stray.** If you leave the route, GuideMap detects the deviation from consecutive GPS fixes and quietly fetches a fresh route from where you are, showing a "Recalculating route…" pill until the new line is live.
 - **Car vs. walking at a glance.** Real distance and duration for both modes before you commit, with time and distance for every leg.
 - **Demo drive.** Press **Demo drive** and the app simulates your trip along the route, so you can experience the whole navigation flow without moving.
-- **Made for the real world.** GPS tracking with automatic follow-cam, heading-up rotation, recenter, arrival summary, and graceful demo fallback when GPS is unavailable.
+- **Made for the real world.** GPS tracking with automatic follow-cam, heading-up rotation, recenter, a destination-reached popup, and graceful demo fallback when GPS is unavailable.
 - **Beautifully dark.** A custom deep-green design system, CARTO dark basemap, and a layout that adapts from ultrawide desktop to a phone held sideways in a car mount.
 
 ## Features
 
 | Area | Details |
 | --- | --- |
-| Search | Starts from your current location by default, large-print address suggestions via Nominatim, keyboard navigation, swap start/end, sample Paris route |
+| Search | Full-screen place picker with large, wrapping (never truncated) suggestions, current-location shortcut, keyboard navigation, swap start/end, sample Paris route |
 | Routing | OSRM car and foot profiles with automatic fallback |
 | Route panel | Car and walking comparison cards, route summary, step-by-step preview |
 | Navigation | Three-zone cockpit: heading-up route ribbon with a car or walker position icon (left), live green direction arrow (top-right, 2/3), orange next-turn arrow (bottom-right, 1/3) |
+| Rerouting | Live off-route detection from consecutive GPS fixes; fetches a fresh route from your position with a recalc status pill |
 | Alerts | Red next-turn arrow under 500 m, progressive WebAudio beeps, optional speech synthesis voice prompts |
 | Controls | Sound and voice toggles persisted locally, recenter, end trip |
-| Arrival | Arrival card with traveled distance and elapsed time |
+| Arrival | "Destination reached" popup with traveled distance and elapsed time |
 | Accessibility | Focus management, keyboard-driven search, ARIA labels and live regions, reduced-motion support |
 | Responsive | Desktop, tablet, portrait phone, and a dedicated short-landscape driving HUD |
 
@@ -70,8 +72,8 @@ Browser QA scripts (optional) exercise the full UI with Playwright:
 
 ```bash
 npm i -D playwright-core
-npm run qa          # end-to-end flows, alerts, arrival, failures, layout
-npm run qa:overlay  # suggestions, modal, and arrival card fit at all sizes
+npm run qa          # end-to-end flows, alerts, reroute, arrival, failures, layout
+npm run qa:overlay  # picker, modal, and arrival card fit at all sizes
 ```
 
 The QA scripts launch your installed Microsoft Edge (`channel: "msedge"`). Set `GUIDEMAP_URL` to test a different URL.
@@ -86,6 +88,7 @@ The QA scripts launch your installed Microsoft Edge (`channel: "msedge"`). Set `
    - green arrow bearing = heading along the road ahead
    - orange arrow bearing = bearing toward the upcoming maneuver, turning red inside 500 m
    - alert state activates at 500 m and beeps tighten as the distance shrinks
+   - sustained deviation from the route (about 45 m driving / 25 m walking across consecutive accurate fixes) triggers a fresh OSRM route from the current position to the same destination
 5. **Road view** (`js/roadview.js`) draws the heading-up route ribbon on canvas with a live turn marker and destination flag.
 6. **Map** (`js/mapview.js`) follows the vehicle, keeps heading up, and redraws the route.
 

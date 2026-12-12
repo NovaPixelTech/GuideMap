@@ -1,5 +1,6 @@
 import {
   angleDiff,
+  bearing,
   compassLabel,
   distance as geoDistance,
   formatCountdown,
@@ -12,7 +13,7 @@ import {
   slicePath,
   splitDistance,
 } from "./geo.js";
-import { lookAheadBearing, nextManeuver, stepAt } from "./api.js";
+import { getRoute, lookAheadBearing, nextManeuver, stepAt } from "./api.js";
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
@@ -93,6 +94,14 @@ export class NavigationSession {
     this.beepInterval = 0;
     this.beepStage = "early";
 
+    // Realtime rerouting
+    this.destinationPlace = null;
+    this.offRouteCount = 0;
+    this.lastRerouteAt = -Infinity;
+    this.rerouting = false;
+    this.rerouteController = null;
+    this._recalcTimer = null;
+
     this.els.soundBtn?.addEventListener("click", () => {
       this.audio.setMuted(!this.audio.muted);
       this.syncAudioButtons();
@@ -132,7 +141,7 @@ export class NavigationSession {
     }
   }
 
-  start({ route, mode, demo = false, initialPosition = null }) {
+  start({ route, mode, demo = false, initialPosition = null, destinationPlace = null }) {
     if (!route) return;
     if (this.active) this.stop();
 
@@ -141,6 +150,11 @@ export class NavigationSession {
     this.demo = Boolean(demo);
     this.route = route;
     this.mode = mode;
+    this.destinationPlace = destinationPlace || null;
+    this.offRouteCount = 0;
+    this.lastRerouteAt = -Infinity;
+    this.rerouting = false;
+    this._hideRecalc();
     this.lastTick = performance.now();
     this.lastRouteLineProgress = -100;
     this.lastRouteLineAt = 0;
@@ -231,7 +245,25 @@ export class NavigationSession {
     const projected = projectOnPath(this.route.path, position);
     if (!projected) return;
 
-    let progress = projected.progress;
+    // Realtime rerouting: a sustained, accurate deviation from the line
+    // triggers a fresh route from here to the same destination.
+    const accuracy = Number.isFinite(coords.accuracy) ? coords.accuracy : 0;
+    const threshold = this.mode === "car" ? 45 : 25;
+    const nearFinish = this.route.distance - this.progress < 40;
+    const offLine = !nearFinish && accuracy < 120 && projected.distanceToPath > threshold;
+    if (!this.rerouting && offLine) {
+      this.offRouteCount += 1;
+    } else {
+      this.offRouteCount = 0;
+    }
+    if (this.offRouteCount >= 3) {
+      this.offRouteCount = 0;
+      void this._maybeReroute(position);
+    }
+
+    // Hold progress steady while off course or recalculating so the HUD does
+    // not jump to a misleading point on the old line.
+    let progress = offLine || this.rerouting ? this.progress : projected.progress;
     if (progress < this.progress && this.progress - progress < 25) {
       progress = this.progress;
     }
@@ -244,7 +276,7 @@ export class NavigationSession {
     } else if (this.lastFix) {
       const moved = geoDistance(this.lastFix, position);
       if (moved > 2.5) {
-        heading = pointAt(this.route.path, Math.min(this.route.distance, this.progress + 1))?.bearing || null;
+        heading = bearing(this.lastFix, position);
       }
     }
     if (heading === null) {
@@ -263,6 +295,104 @@ export class NavigationSession {
 
   _validHeading(value) {
     return Number.isFinite(value) && value >= 0 && value <= 360;
+  }
+
+  /* ---------------------------------------------------------
+     Realtime rerouting
+     --------------------------------------------------------- */
+
+  async _maybeReroute(position) {
+    if (this.rerouting || this.finished || !this.active) return;
+    const destination = this.destinationPlace;
+    if (!destination || !Number.isFinite(destination.lat) || !Number.isFinite(destination.lng)) return;
+    const now = performance.now();
+    if (now - this.lastRerouteAt < 7000) return;
+
+    this.lastRerouteAt = now;
+    this.rerouting = true;
+    this._showRecalc("Recalculating route…");
+
+    const controller = new AbortController();
+    this.rerouteController = controller;
+    const label = destination.name || destination.label || this.destination;
+
+    try {
+      const fresh = await getRoute(
+        this.route.profile,
+        { lat: position.lat, lng: position.lng },
+        { lat: destination.lat, lng: destination.lng },
+        { signal: controller.signal, destination: label }
+      );
+      if (!this.active || this.finished || controller.signal.aborted) return;
+      this._applyReroute(fresh, position);
+      this.audio.blip();
+      if (this.audio.voice) this.audio.speak("Route recalculated");
+      this._finishRecalc("Route updated", 1600);
+    } catch (error) {
+      if (!controller.signal.aborted && error?.name !== "AbortError") {
+        this.onError?.("Couldn't recalculate the route. Continuing on the current one.");
+        this._finishRecalc("Couldn't reroute", 2200);
+      }
+    } finally {
+      this.rerouting = false;
+      this.rerouteController = null;
+      if (controller.signal.aborted) this._hideRecalc();
+    }
+  }
+
+  _applyReroute(fresh, position) {
+    this.route = fresh;
+    this.progress = 0;
+    this.actualPosition = { ...position };
+    this.lastFix = { ...position };
+    this.alertState = null;
+    this.offRouteCount = 0;
+    this.displayGreen = 0;
+    this.displayTurn = 0;
+    this.lastRouteLineProgress = -100;
+    this.lastRouteLineAt = 0;
+    this._stopBeeps();
+
+    const heading = pointAt(fresh.path, Math.min(fresh.distance, 4))?.bearing || this.heading;
+    this.heading = heading;
+    this.next = nextManeuver(fresh, 0);
+    if (this.els.laneDest) this.els.laneDest.textContent = this.destination;
+
+    this.mapView.replaceNavigationRoute(fresh, position);
+    this._updateAlerts(this.next);
+    this._render();
+    this._updateRouteLines(true);
+    this.mapView.updateNavigation({ position, heading });
+  }
+
+  _showRecalc(message) {
+    const pill = this.els.recalcPill;
+    if (!pill) return;
+    clearTimeout(this._recalcTimer);
+    this._recalcTimer = null;
+    if (this.els.recalcText) this.els.recalcText.textContent = message;
+    pill.hidden = false;
+    pill.classList.add("is-busy");
+  }
+
+  _finishRecalc(message, holdMs) {
+    const pill = this.els.recalcPill;
+    if (!pill) return;
+    if (this.els.recalcText) this.els.recalcText.textContent = message;
+    pill.classList.remove("is-busy");
+    clearTimeout(this._recalcTimer);
+    this._recalcTimer = setTimeout(() => {
+      pill.hidden = true;
+    }, holdMs);
+  }
+
+  _hideRecalc() {
+    const pill = this.els.recalcPill;
+    if (!pill) return;
+    clearTimeout(this._recalcTimer);
+    this._recalcTimer = null;
+    pill.classList.remove("is-busy");
+    pill.hidden = true;
   }
 
   /* ---------------------------------------------------------
@@ -560,6 +690,9 @@ export class NavigationSession {
   _finish() {
     if (!this.active || this.finished) return;
     this.finished = true;
+    this.rerouteController?.abort();
+    this.rerouteController = null;
+    this._hideRecalc();
     clearInterval(this.timer);
     this.timer = null;
     if (this.watchId !== null) {
@@ -610,6 +743,10 @@ export class NavigationSession {
     if (!this.active) return;
     this.active = false;
     this.finished = false;
+    this.rerouting = false;
+    this.rerouteController?.abort();
+    this.rerouteController = null;
+    this._hideRecalc();
     clearInterval(this.timer);
     this.timer = null;
     if (this.watchId !== null) {

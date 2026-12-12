@@ -24,26 +24,45 @@ for (const [width, height, name] of sizes) {
   await page.goto(URL, { waitUntil: "networkidle" });
   await page.waitForTimeout(900);
 
-  // Suggestions stay inside the viewport.
-  await page.fill("#endInput", "Paris");
-  await page.waitForSelector("#endSuggest .suggest-item", { timeout: 20000 });
-  await page.waitForTimeout(600);
-  const suggest = await page.evaluate(() => {
-    const box = document.querySelector("#endSuggest").getBoundingClientRect();
+  // Full-screen place picker stays inside the viewport and never clips text.
+  await page.click("#endInput");
+  await page.waitForSelector("#placePicker:not([hidden])", { timeout: 5000 });
+  await page.fill("#pickerInput", "Paris");
+  await page.waitForSelector("#pickerResults .picker-item", { timeout: 20000 });
+  await page.waitForTimeout(500);
+  const picker = await page.evaluate(() => {
+    const panel = document.querySelector(".picker-panel");
+    const results = document.querySelector("#pickerResults");
+    const p = panel.getBoundingClientRect();
+    const r = results.getBoundingClientRect();
+    const names = Array.from(document.querySelectorAll("#pickerResults .picker-name"));
+    const details = Array.from(document.querySelectorAll("#pickerResults .picker-detail"));
     return {
-      left: Math.round(box.left),
-      right: Math.round(box.right),
-      top: Math.round(box.top),
-      bottom: Math.round(box.bottom),
-      items: document.querySelectorAll("#endSuggest .suggest-item").length,
-      docWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
+      left: Math.round(p.left),
+      right: Math.round(p.right),
+      top: Math.round(p.top),
+      bottom: Math.round(p.bottom),
+      height: Math.round(p.height),
+      vw: window.innerWidth,
       vh: window.innerHeight,
+      docWidth: document.documentElement.scrollWidth,
+      items: document.querySelectorAll("#pickerResults .picker-item").length,
+      resultsScrollable: getComputedStyle(results).overflowY === "auto",
+      resultsInside: r.left >= p.left - 1 && r.right <= p.right + 1 && r.top >= p.top - 1 && r.bottom <= p.bottom + 1,
+      namesClipped: names.some((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1),
+      detailsClipped: details.some((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1),
     };
   });
-  check("suggestions inside viewport", suggest.left >= -1 && suggest.right <= suggest.innerWidth + 1 && suggest.top >= -1 && suggest.bottom <= suggest.vh + 1, JSON.stringify(suggest));
-  check("suggestions do not widen page", suggest.docWidth <= suggest.innerWidth + 1);
+  check("place picker inside viewport", picker.left >= -1 && picker.right <= picker.vw + 1 && picker.top >= -1 && picker.bottom <= picker.vh + 1, JSON.stringify(picker));
+  check("place picker is large", picker.height >= picker.vh * 0.7, `${picker.height}px / ${picker.vh}px`);
+  check("place picker does not widen page", picker.docWidth <= picker.vw + 1);
+  check("place picker has results", picker.items > 0, `${picker.items}`);
+  check("place picker results stay inside its panel", picker.resultsInside);
+  check("place picker results scroll", picker.resultsScrollable);
+  check("place picker never clips names", !picker.namesClipped);
+  check("place picker never clips details", !picker.detailsClipped);
   await page.keyboard.press("Escape");
+  await page.waitForSelector("#placePicker", { state: "hidden", timeout: 5000 });
 
   // Modal fits and can scroll if needed.
   await page.click("#aboutBtn");

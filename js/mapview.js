@@ -161,6 +161,22 @@ export class MapView {
     this.navLayer.clearLayers();
 
     const start = position || route.path.coords[0];
+    this.drawNavigationRoute(route, start);
+    this.map.setView(toLatLng(start), 17, { animate: true, duration: 0.9 });
+  }
+
+  /** Swap the active route without dropping the live navigation session. */
+  replaceNavigationRoute(route, position) {
+    if (!this.navigating) return;
+    this.navLayer.clearLayers();
+    const start = position || route.path.coords[0];
+    this.drawNavigationRoute(route, start);
+    if (this.follow) {
+      this.map.panTo(toLatLng(start), { animate: true, duration: 0.55 });
+    }
+  }
+
+  drawNavigationRoute(route, start) {
     this.createUserMarker(start);
 
     const end = route.path.coords[route.path.coords.length - 1];
@@ -199,8 +215,6 @@ export class MapView {
       interactive: false,
       className: "route-core",
     }).addTo(this.navLayer);
-
-    this.map.setView(toLatLng(start), 17, { animate: true, duration: 0.9 });
   }
 
   createUserMarker(position) {
