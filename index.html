@@ -304,18 +304,44 @@
               <span class="dial-ticks" aria-hidden="true"></span>
               <span class="dial-glow" aria-hidden="true"></span>
               <div class="arrow-rotor" id="greenArrowRotor">
-                <svg class="nav-arrow" viewBox="0 0 200 244" aria-hidden="true">
+                <svg class="nav-arrow" viewBox="0 0 200 252" aria-hidden="true">
                   <defs>
-                    <linearGradient id="greenArrowGrad" x1="100" y1="8" x2="100" y2="236" gradientUnits="userSpaceOnUse">
+                    <linearGradient id="greenArrowFace" x1="100" y1="8" x2="100" y2="244" gradientUnits="userSpaceOnUse">
                       <stop offset="0" style="stop-color:var(--arrow-hi)" />
-                      <stop offset=".55" style="stop-color:var(--arrow-mid)" />
+                      <stop offset=".5" style="stop-color:var(--arrow-mid)" />
                       <stop offset="1" style="stop-color:var(--arrow-lo)" />
                     </linearGradient>
+                    <linearGradient id="greenArrowSide" x1="12" y1="0" x2="188" y2="0" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" stop-color="#ffffff" stop-opacity=".3" />
+                      <stop offset=".34" stop-color="#ffffff" stop-opacity="0" />
+                      <stop offset=".68" stop-color="#000000" stop-opacity=".16" />
+                      <stop offset="1" stop-color="#000000" stop-opacity=".42" />
+                    </linearGradient>
+                    <radialGradient id="greenArrowSheen" cx="70" cy="50" r="126" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" stop-color="#ffffff" stop-opacity=".62" />
+                      <stop offset=".46" stop-color="#ffffff" stop-opacity=".14" />
+                      <stop offset="1" stop-color="#ffffff" stop-opacity="0" />
+                    </radialGradient>
+                    <linearGradient id="greenArrowDepth" x1="100" y1="8" x2="100" y2="252" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" style="stop-color:var(--arrow-mid)" />
+                      <stop offset="1" style="stop-color:var(--arrow-lo)" />
+                    </linearGradient>
+                    <linearGradient id="greenArrowRim" x1="100" y1="8" x2="100" y2="244" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" stop-color="#ffffff" stop-opacity=".95" />
+                      <stop offset=".55" stop-color="#ffffff" stop-opacity=".38" />
+                      <stop offset="1" stop-color="#ffffff" stop-opacity=".16" />
+                    </linearGradient>
+                    <radialGradient id="greenArrowShadow" cx="50%" cy="50%" r="50%">
+                      <stop offset="0" stop-color="#000000" stop-opacity=".6" />
+                      <stop offset="1" stop-color="#000000" stop-opacity="0" />
+                    </radialGradient>
                   </defs>
-                  <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="url(#greenArrowGrad)" stroke="var(--arrow-stroke)" stroke-width="2.5" stroke-linejoin="round" />
-                  <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="9" stroke-linejoin="round" opacity=".25" />
-                  <path d="M100 30 166 110h-36v82c-9 7-20 12-30 15V110H34L100 30Z" fill="rgba(255,255,255,.13)" />
-                  <path d="M139 116h48L100 8v22l66 86Z" fill="rgba(0,0,0,.12)" />
+                  <ellipse cx="106" cy="236" rx="72" ry="15" fill="url(#greenArrowShadow)" />
+                  <path d="M100 8 188 124H138v100q0 18-18 18H80q-18 0-18-18V124H12L100 8Z" transform="translate(7 11)" fill="url(#greenArrowDepth)" opacity=".85" />
+                  <path d="M100 8 188 124H138v100q0 18-18 18H80q-18 0-18-18V124H12L100 8Z" fill="url(#greenArrowFace)" stroke="rgba(0,0,0,.3)" stroke-width="1.2" stroke-linejoin="round" />
+                  <path d="M100 8 188 124H138v100q0 18-18 18H80q-18 0-18-18V124H12L100 8Z" fill="url(#greenArrowSide)" />
+                  <path d="M100 8 188 124H138v100q0 18-18 18H80q-18 0-18-18V124H12L100 8Z" fill="url(#greenArrowSheen)" />
+                  <path d="M100 8 188 124H138v100q0 18-18 18H80q-18 0-18-18V124H12L100 8Z" fill="none" stroke="url(#greenArrowRim)" stroke-width="2.6" stroke-linejoin="round" />
                 </svg>
               </div>
               <span class="dial-cap">NOW</span>
@@ -334,18 +360,44 @@
               <span class="dial-ticks" aria-hidden="true"></span>
               <span class="dial-glow" aria-hidden="true"></span>
               <div class="arrow-rotor" id="turnArrowRotor">
-                <svg class="nav-arrow" viewBox="0 0 200 244" aria-hidden="true">
+                <svg class="nav-arrow" viewBox="0 0 200 252" aria-hidden="true">
                   <defs>
-                    <linearGradient id="turnArrowGrad" x1="100" y1="8" x2="100" y2="236" gradientUnits="userSpaceOnUse">
+                    <linearGradient id="turnArrowFace" x1="100" y1="8" x2="100" y2="244" gradientUnits="userSpaceOnUse">
                       <stop offset="0" style="stop-color:var(--arrow-hi)" />
-                      <stop offset=".55" style="stop-color:var(--arrow-mid)" />
+                      <stop offset=".5" style="stop-color:var(--arrow-mid)" />
                       <stop offset="1" style="stop-color:var(--arrow-lo)" />
                     </linearGradient>
+                    <linearGradient id="turnArrowSide" x1="12" y1="0" x2="188" y2="0" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" stop-color="#ffffff" stop-opacity=".32" />
+                      <stop offset=".34" stop-color="#ffffff" stop-opacity="0" />
+                      <stop offset=".68" stop-color="#000000" stop-opacity=".16" />
+                      <stop offset="1" stop-color="#000000" stop-opacity=".44" />
+                    </linearGradient>
+                    <radialGradient id="turnArrowSheen" cx="70" cy="50" r="126" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" stop-color="#ffffff" stop-opacity=".66" />
+                      <stop offset=".46" stop-color="#ffffff" stop-opacity=".14" />
+                      <stop offset="1" stop-color="#ffffff" stop-opacity="0" />
+                    </radialGradient>
+                    <linearGradient id="turnArrowDepth" x1="100" y1="8" x2="100" y2="252" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" style="stop-color:var(--arrow-mid)" />
+                      <stop offset="1" style="stop-color:var(--arrow-lo)" />
+                    </linearGradient>
+                    <linearGradient id="turnArrowRim" x1="100" y1="8" x2="100" y2="244" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" stop-color="#ffffff" stop-opacity=".95" />
+                      <stop offset=".55" stop-color="#ffffff" stop-opacity=".4" />
+                      <stop offset="1" stop-color="#ffffff" stop-opacity=".16" />
+                    </linearGradient>
+                    <radialGradient id="turnArrowShadow" cx="50%" cy="50%" r="50%">
+                      <stop offset="0" stop-color="#000000" stop-opacity=".62" />
+                      <stop offset="1" stop-color="#000000" stop-opacity="0" />
+                    </radialGradient>
                   </defs>
-                  <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="url(#turnArrowGrad)" stroke="var(--arrow-stroke)" stroke-width="2.5" stroke-linejoin="round" />
-                  <path d="M100 8 187 116H139v94c0 15-39 30-39 30V116H13L100 8Z" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="9" stroke-linejoin="round" opacity=".25" />
-                  <path d="M100 30 166 110h-36v82c-9 7-20 12-30 15V110H34L100 30Z" fill="rgba(255,255,255,.13)" />
-                  <path d="M139 116h48L100 8v22l66 86Z" fill="rgba(0,0,0,.12)" />
+                  <ellipse cx="106" cy="236" rx="72" ry="15" fill="url(#turnArrowShadow)" />
+                  <path d="M100 8 188 124H138v100q0 18-18 18H80q-18 0-18-18V124H12L100 8Z" transform="translate(7 11)" fill="url(#turnArrowDepth)" opacity=".85" />
+                  <path d="M100 8 188 124H138v100q0 18-18 18H80q-18 0-18-18V124H12L100 8Z" fill="url(#turnArrowFace)" stroke="rgba(0,0,0,.3)" stroke-width="1.2" stroke-linejoin="round" />
+                  <path d="M100 8 188 124H138v100q0 18-18 18H80q-18 0-18-18V124H12L100 8Z" fill="url(#turnArrowSide)" />
+                  <path d="M100 8 188 124H138v100q0 18-18 18H80q-18 0-18-18V124H12L100 8Z" fill="url(#turnArrowSheen)" />
+                  <path d="M100 8 188 124H138v100q0 18-18 18H80q-18 0-18-18V124H12L100 8Z" fill="none" stroke="url(#turnArrowRim)" stroke-width="2.6" stroke-linejoin="round" />
                 </svg>
               </div>
               <span class="dial-cap" id="turnCap">NEXT</span>

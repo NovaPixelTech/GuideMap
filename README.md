@@ -10,7 +10,8 @@ A polished, zero-build turn-by-turn navigation web app in the spirit of Google M
 
 ## Why it feels good
 
-- **A cockpit built for the road.** The navigation screen is split into three optical zones: a driver's-eye route ribbon on the left that is always heading-up, a giant green arrow top-right showing where the road goes right now, and an orange next-turn arrow bottom-right showing your upcoming maneuver.
+- **A cockpit built for the road.** The navigation screen is split into three optical zones: a smooth, flowing light-ribbon route line on the left that is always heading-up, a large glossy 3D green arrow top-right showing where the road goes right now, and an orange next-turn arrow bottom-right showing your upcoming maneuver.
+- **Readable at a glance.** Every label, stat, and alert in the cockpit uses enlarged, high-contrast type — including the red turn banner — so guidance stays legible from a dashboard mount.
 - **Smart turn alerts.** Inside 500 m of a turn, the upcoming arrow turns red, the panel pulses, and beeps play at increasingly dense intervals as the turn approaches. Voice guidance is one tap away.
 - **Reroutes the moment you stray.** If you leave the route, GuideMap detects the deviation from consecutive GPS fixes and quietly fetches a fresh route from where you are, showing a "Recalculating route…" pill until the new line is live.
 - **Car vs. walking at a glance.** Real distance and duration for both modes before you commit, with time and distance for every leg.
@@ -25,7 +26,7 @@ A polished, zero-build turn-by-turn navigation web app in the spirit of Google M
 | Search | Full-screen place picker with large, wrapping (never truncated) suggestions, current-location shortcut, keyboard navigation, swap start/end, sample Paris route |
 | Routing | OSRM car and foot profiles with automatic fallback |
 | Route panel | Car and walking comparison cards, route summary, step-by-step preview |
-| Navigation | Three-zone cockpit: heading-up route ribbon with a car or walker position icon (left), live green direction arrow (top-right, 2/3), orange next-turn arrow (bottom-right, 1/3) |
+| Navigation | Three-zone cockpit: smooth heading-up light ribbon with flowing pulses and a car or walker position icon (left), glossy 3D green direction arrow (top-right, 2/3), 3D orange next-turn arrow (bottom-right, 1/3), enlarged cockpit typography |
 | Rerouting | Live off-route detection from consecutive GPS fixes; fetches a fresh route from your position with a recalc status pill |
 | Alerts | Red next-turn arrow under 500 m, progressive WebAudio beeps, optional speech synthesis voice prompts |
 | Controls | Sound and voice toggles persisted locally, recenter, end trip |
@@ -89,7 +90,7 @@ The QA scripts launch your installed Microsoft Edge (`channel: "msedge"`). Set `
    - orange arrow bearing = bearing toward the upcoming maneuver, turning red inside 500 m
    - alert state activates at 500 m and beeps tighten as the distance shrinks
    - sustained deviation from the route (about 45 m driving / 25 m walking across consecutive accurate fixes) triggers a fresh OSRM route from the current position to the same destination
-5. **Road view** (`js/roadview.js`) draws the heading-up route ribbon on canvas with a live turn marker and destination flag.
+5. **Road view** (`js/roadview.js`) draws the heading-up light ribbon on canvas — a single gradient polygon with soft glow and flowing energy pulses — plus a live turn marker and destination flag.
 6. **Map** (`js/mapview.js`) follows the vehicle, keeps heading up, and redraws the route.
 
 GPS comes from `navigator.geolocation`; if permission or signal is unavailable, navigation falls back to a demo simulation automatically.

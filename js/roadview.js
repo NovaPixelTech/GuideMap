@@ -177,40 +177,10 @@ export class RoadView {
       return;
     }
 
-    const widthFor = (depth) => clamp((focal * 5.4) / depth, 1.1, 54);
+    const widthFor = (depth) => clamp((focal * 4.4) / depth, 1.6, 36);
 
-    this._strokeRibbon(ctx, pts, {
-      widthFor,
-      color: (depth) => {
-        const t = clamp((depth - 18) / 190, 0, 1);
-        return `rgba(88, 255, 160, ${0.46 - t * 0.3})`;
-      },
-      glow: true,
-      glowWidth: 2.6,
-      shadow: 22,
-    });
-
-    this._strokeRibbon(ctx, pts, {
-      widthFor,
-      color: (depth) => {
-        const t = clamp((depth - 18) / 190, 0, 1);
-        return `rgba(198, 255, 220, ${0.98 - t * 0.55})`;
-      },
-      glow: false,
-    });
-
-    // Travelling centre dashes.
-    ctx.save();
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "rgba(5, 22, 13, 0.5)";
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([2, 13]);
-    ctx.lineDashOffset = this.reduced ? 0 : -((now * 0.018 + this.smoothProgress * 2.2) % 15);
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (const p of pts) ctx.lineTo(p.x, p.y);
-    ctx.stroke();
-    ctx.restore();
+    this._drawRibbon(ctx, pts, widthFor);
+    this._drawFlow(ctx, pts, total, now);
 
     this._drawTurnMarker(ctx, project, route, horizon);
 
@@ -293,24 +263,152 @@ export class RoadView {
     ctx.restore();
   }
 
-  _strokeRibbon(ctx, pts, { widthFor, color, glow = false, glowWidth = 1, shadow = 0 }) {
-    ctx.save();
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    if (glow) {
-      ctx.shadowBlur = shadow;
-      ctx.shadowColor = "rgba(70, 255, 155, 0.55)";
+  /**
+   * Smooth, continuous light ribbon. A single filled polygon (instead of dozens
+   * of per-segment strokes) keeps the surface clean and avoids banding.
+   */
+  _drawRibbon(ctx, pts, widthFor) {
+    const n = pts.length;
+    if (n < 2) return;
+
+    const normals = new Array(n);
+    const halves = new Array(n);
+    for (let i = 0; i < n; i += 1) {
+      const a = pts[Math.max(0, i - 1)];
+      const b = pts[Math.min(n - 1, i + 1)];
+      let dx = b.x - a.x;
+      let dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      dx /= len;
+      dy /= len;
+      normals[i] = { x: -dy, y: dx };
+      halves[i] = widthFor(pts[i].depth) / 2;
     }
-    for (let i = pts.length - 1; i > 0; i -= 1) {
-      const a = pts[i];
-      const b = pts[i - 1];
-      const depth = (a.depth + b.depth) / 2;
+
+    const build = (scale) => {
+      const l = new Array(n);
+      const r = new Array(n);
+      for (let i = 0; i < n; i += 1) {
+        const half = halves[i] * scale;
+        l[i] = { x: pts[i].x + normals[i].x * half, y: pts[i].y + normals[i].y * half };
+        r[i] = { x: pts[i].x - normals[i].x * half, y: pts[i].y - normals[i].y * half };
+      }
+      return { l, r };
+    };
+
+    const trace = (set) => {
       ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.lineWidth = widthFor(depth) * glowWidth;
-      ctx.strokeStyle = color(depth);
-      ctx.stroke();
+      ctx.moveTo(set.l[0].x, set.l[0].y);
+      for (let i = 1; i < set.l.length; i += 1) ctx.lineTo(set.l[i].x, set.l[i].y);
+      for (let i = set.r.length - 1; i >= 0; i -= 1) ctx.lineTo(set.r[i].x, set.r[i].y);
+      ctx.closePath();
+    };
+
+    const nearY = pts[0].y;
+    const farY = pts[n - 1].y;
+
+    const glow = ctx.createLinearGradient(0, farY, 0, nearY);
+    glow.addColorStop(0, "rgba(48, 220, 138, 0.02)");
+    glow.addColorStop(0.45, "rgba(64, 245, 155, 0.1)");
+    glow.addColorStop(0.8, "rgba(110, 255, 180, 0.22)");
+    glow.addColorStop(1, "rgba(150, 255, 200, 0.28)");
+
+    const body = ctx.createLinearGradient(0, farY, 0, nearY);
+    body.addColorStop(0, "rgba(46, 205, 128, 0.06)");
+    body.addColorStop(0.18, "rgba(58, 228, 146, 0.34)");
+    body.addColorStop(0.52, "rgba(100, 252, 168, 0.72)");
+    body.addColorStop(0.82, "rgba(162, 255, 202, 0.94)");
+    body.addColorStop(1, "rgba(214, 255, 232, 0.98)");
+
+    const shine = ctx.createLinearGradient(0, farY, 0, nearY);
+    shine.addColorStop(0, "rgba(255, 255, 255, 0)");
+    shine.addColorStop(0.55, "rgba(236, 255, 244, 0.18)");
+    shine.addColorStop(1, "rgba(255, 255, 255, 0.6)");
+
+    ctx.save();
+    ctx.shadowBlur = 30;
+    ctx.shadowColor = "rgba(70, 255, 158, 0.6)";
+    ctx.fillStyle = glow;
+    trace(build(2.9));
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = body;
+    trace(build(1));
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(208, 255, 226, 0.38)";
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    ctx.fillStyle = shine;
+    trace(build(0.32));
+    ctx.fill();
+
+    // Rounded cap at the driver's end of the ribbon.
+    const cap = halves[0];
+    const capGrad = ctx.createRadialGradient(
+      pts[0].x,
+      pts[0].y,
+      0,
+      pts[0].x,
+      pts[0].y,
+      cap * 1.4
+    );
+    capGrad.addColorStop(0, "rgba(236, 255, 244, 0.95)");
+    capGrad.addColorStop(1, "rgba(140, 255, 190, 0)");
+    ctx.fillStyle = capGrad;
+    ctx.beginPath();
+    ctx.arc(pts[0].x, pts[0].y, cap * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** Sparse light pulses travelling up the ribbon — motion without clutter. */
+  _drawFlow(ctx, pts, total, now) {
+    if (!(total > 6)) return;
+
+    const spacing = Math.max(34, total / 3);
+    const speed = this.mode === "walk" ? 9 : 26;
+    const offset = this.reduced ? 0 : (now * 0.001 * speed) % spacing;
+
+    const at = (d) => {
+      for (let i = 1; i < pts.length; i += 1) {
+        if (pts[i].along >= d) {
+          const a = pts[i - 1];
+          const b = pts[i];
+          const span = b.along - a.along || 1;
+          const t = clamp((d - a.along) / span, 0, 1);
+          return {
+            x: a.x + (b.x - a.x) * t,
+            y: a.y + (b.y - a.y) * t,
+            depth: a.depth + (b.depth - a.depth) * t,
+          };
+        }
+      }
+      return pts[pts.length - 1];
+    };
+
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let k = 0; k < 3; k += 1) {
+      const d = offset + k * spacing;
+      if (d >= total) continue;
+      const p = at(d);
+      const radius = clamp(3.4 + 26 / p.depth, 2.1, 7.4);
+
+      const halo = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius * 4.6);
+      halo.addColorStop(0, "rgba(226, 255, 240, 0.55)");
+      halo.addColorStop(0.4, "rgba(120, 255, 184, 0.2)");
+      halo.addColorStop(1, "rgba(60, 255, 150, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius * 4.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(244, 255, 250, 0.9)";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius * 0.55, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
